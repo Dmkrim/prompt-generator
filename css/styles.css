@@ -369,3 +369,37 @@ mark.wipe { color: inherit; background: linear-gradient(90deg, rgba(95, 127, 109
 .kbd-open .bnav, .kbd-open .promo { display: none; }
 .sticky-actions { bottom: calc(-1 * var(--pad) - 24px); padding-bottom: 12px; }
 .chat-input { bottom: calc(-1 * var(--pad) - 24px); }
+
+/* =========================================================
+   V1.4 – build tools, folders, icon picker, share
+   ========================================================= */
+.tabs.scroll { overflow-x: auto; scrollbar-width: none; }
+.tabs.scroll .tab { flex: 0 0 auto; padding: 0 14px; }
+.tabs .tab { font-size: .9em; }
+.sug.ai { border-style: dashed; }
+.src-tag { margin-top: 4px; font-style: italic; }
+.opt.audit.ok .box { background: var(--ok); border-color: var(--ok); color: #fff; }
+.opt.audit.warn .box { background: var(--amber); border-color: var(--amber); color: #fff; }
+.opt.audit.bad .box { background: var(--danger); border-color: var(--danger); color: #fff; }
+.phone { border: 8px solid var(--ink); border-radius: 28px; padding: 10px; max-width: 360px; margin: 12px auto; background: var(--bg); display: grid; gap: 8px; transition: filter 300ms; }
+.ph-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); transition: opacity 300ms var(--ease), transform 300ms var(--ease); }
+.ph-row small { grid-column: 1 / -1; color: var(--ink-2); line-height: 1.35; }
+.phone.off .ph-row.needs { opacity: .35; transform: scale(.97); filter: grayscale(1); }
+.phone.off .ph-row.partly { opacity: .75; }
+svg.flow { width: 100%; height: auto; display: block; margin: 8px 0; }
+.flow .edge { fill: none; stroke: var(--accent-2); stroke-width: 2; stroke-dasharray: 400; stroke-dashoffset: 400; animation: draw 900ms var(--ease) forwards; }
+.flow .node { animation: nodeIn 420ms var(--ease) backwards; }
+.flow .node rect { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.flow .node.hub rect { fill: var(--accent); }
+.flow .node text { font-size: 11px; fill: var(--ink); font-family: inherit; }
+.flow .node.hub text { fill: var(--accent-ink); font-weight: 700; }
+@keyframes nodeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; }
+.icon-grid button { min-height: 56px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.icon-grid .i3d { width: 36px; height: 36px; }
+.pick-ic { position: relative; border: 0; background: none; padding: 0; min-width: 48px; min-height: 48px; cursor: pointer; align-self: flex-start; }
+.pick-ic i { position: absolute; right: -2px; bottom: 0; font-style: normal; font-size: 11px; background: var(--surface); border: 1px solid var(--border); border-radius: 99px; width: 18px; height: 18px; line-height: 16px; text-align: center; }
+.s-card { position: relative; } .s-card .pick-ic { margin: 10px 0 0 10px; } .s-card .badge.st { position: absolute; top: 10px; right: 10px; }
+.s-card .s-open { min-height: 80px; padding-top: 4px; }
+.badge.st { background: var(--surface-2); color: var(--ink-2); font-weight: 600; }
+.qr { display: flex; justify-content: center; margin: 8px 0; } .qr svg { width: 220px; height: 220px; background: #fff; border-radius: 12px; padding: 6px; }

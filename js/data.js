@@ -336,9 +336,11 @@ KB.models = [
   { id: "chatgpt", label: "ChatGPT", fmt: "numbered" },
   { id: "coder", label: "Cursor / AI code editor", fmt: "markdown" },
   { id: "v0", label: "v0 / Bolt / Lovable", fmt: "markdown" },
-  { id: "local", label: "Local LLM (compact)", fmt: "plain" }
+  { id: "local", label: "Local LLM (compact)", fmt: "plain" },
+  { id: "windsurf", label: "Windsurf / Copilot", fmt: "markdown" },
+  { id: "deepseek", label: "DeepSeek / Qwen", fmt: "markdown" }
 ];
-KB.formats = [["auto", "Auto (best for the AI)"], ["plain", "Plain text"], ["markdown", "Markdown"], ["xml", "XML tags"], ["numbered", "Numbered checklist"], ["json", "JSON"]];
+KB.formats = [["auto", "Auto (best for the AI)"], ["plain", "Plain text"], ["markdown", "Markdown"], ["xml", "XML tags"], ["numbered", "Numbered checklist"], ["json", "JSON"], ["yaml", "YAML"], ["table", "Markdown table"], ["oneline", "Single line (minified)"], ["custom", "My custom template"]];
 KB.tones = [["standard", "Standard developer"], ["beginner", "Complete beginner"], ["senior", "Senior architect"], ["strict", "Strict (MUST / NEVER)"], ["designer", "UI/UX designer-first"], ["mvp", "MVP / speed to launch"]];
 KB.frameworks = [["spec", "Spec-Driven (product spec)"], ["rtf", "RTF (Role, Task, Format)"], ["rise", "RISE (Role, Input, Steps, Execution)"], ["care", "CARE (Context, Action, Result, Example)"], ["cot", "Chain-of-Thought"], ["story", "User-Story"]];
 

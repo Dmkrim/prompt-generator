@@ -3,8 +3,8 @@
    ========================================================= */
 (function () {
   "use strict";
-  const VERSION = "1.3.0", BUILD = "2026-12-19";
-  const CHANGELOG = ["V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
+  const VERSION = "1.4.0", BUILD = "2026-12-19";
+  const CHANGELOG = ["V1.4: smarter on-topic suggestions (10 per step) and Gemini suggestions, clarifying questions, fill-in slots", "Build tools: manifest generator, Google Play check, offline simulator, screen flow map, snippet mixer, token estimate", "Product + code prompt split, folders & tags, icon picker, share as link or QR code", "V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
   const PLAY = { productpath: "https://play.google.com/store/apps/details?id=com.hiprogress.productpath", warfare: "https://play.google.com/store/apps/details?id=com.hiprogress.promotionwarfare" };
   const $ = s => document.querySelector(s);
   const esc = Engine.esc;
@@ -13,6 +13,8 @@
   const SAMPLE_IC = ["bricks", "check", "plant", "money", "speak"];
   const PULSE = ["bulb", "pencil", "brain", "magic", "phone", "rocket"];
   const pulseLine = () => `<div class="pulse-line" aria-hidden="true"><span class="track"><span class="run"><i class="dot"></i></span></span>${PULSE.map((n, k) => `<span class="pl-i" style="--d:${(k * 0.72).toFixed(2)}s">${ic(n, "pl")}</span>`).join("")}</div>`;
+  const ICON_NAMES = ["art", "back", "bags", "bell", "books", "brain", "bricks", "briefcase", "bulb", "calendar", "chart", "chat", "check", "clipboard", "cloud", "dice", "dividers", "eye", "game", "gear", "globe", "grad", "grid", "hammer", "herb", "home", "inbox", "info", "key", "link", "list", "lock", "magic", "memo", "money", "outbox", "palette", "party", "pencil", "phone", "pin", "plant", "puzzle", "robot", "rocket", "ruler", "saved", "scroll", "search", "shield", "sparkles", "speak", "star", "target", "toolbox", "trash", "trophy", "warning"];
+  const STATUSES = ["Idea", "Draft", "In Build", "Shipped"];
   const ucf = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
   const attr = s => esc(s);
   const LS = {
@@ -26,7 +28,7 @@
     theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", progress: "bar", focusLock: false,
     sentences: 22, model: "universal", format: "auto", tone: "standard", framework: "spec", roleLine: true, selfCheck: true, sections: {},
     onlineGrammar: true, autoApply: false, pwa: { platform: "android", cache: "cache", touch: "48", orientation: "portrait" },
-    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", geminiKey: "", geminiModel: "gemini-2.5-flash"
+    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", slots: false, snippets: [], preserve: "", customTpl: "", budget: {}, geminiKey: "", geminiModel: "gemini-2.5-flash"
   };
   const merge = (d, s) => { const o = JSON.parse(JSON.stringify(d)); Object.keys(s || {}).forEach(k => { if (s[k] && typeof s[k] === "object" && !Array.isArray(s[k]) && o[k] && typeof o[k] === "object") o[k] = Object.assign(o[k], s[k]); else o[k] = s[k]; }); return o; };
   let S = merge(DEF, LS.get("pg.settings", {}));
@@ -89,7 +91,7 @@
   });
   function back() { if (stack.length > 1) history.back(); }
 
-  const TITLES = { home: "Idea to Prompt", wizard: "New prompt", review: "Check & clean", result: "Your prompt", coach: "Prompt Coach", name: "Name & Market Check", history: "Saved Prompts", settings: "Settings", samples: "Sample projects" };
+  const TITLES = { tools: "Build tools", home: "Idea to Prompt", wizard: "New prompt", review: "Check & clean", result: "Your prompt", coach: "Prompt Coach", name: "Name & Market Check", history: "Saved Prompts", settings: "Settings", samples: "Sample projects" };
   function render() {
     const cur = stack[stack.length - 1];
     $("#back-btn").hidden = stack.length <= 1;
@@ -99,7 +101,7 @@
     const v = $("#view");
     document.body.classList.remove("kbd-open");
     v.innerHTML = `<div class="page ${reduced() ? "" : dir > 0 ? "enter" : "enter-back"}${S.focusLock && cur.view === "wizard" ? " focus-lock" : ""}">${pulseLine()}${html}</div>`;
-    const navKey = { home: "home", wizard: "new", review: "new", result: "new", history: "history", name: "name", coach: "coach", settings: "settings", samples: "home" }[cur.view];
+    const navKey = { tools: "new", home: "home", wizard: "new", review: "new", result: "new", history: "history", name: "name", coach: "coach", settings: "settings", samples: "home" }[cur.view];
     document.querySelectorAll("#bnav button").forEach(b => { const on = b.dataset.nav === navKey; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
     v.scrollTop = 0;
     (AFTER[cur.view] || (() => { }))(cur.params);
@@ -288,13 +290,16 @@
       body += `<textarea id="f-${st.field}" data-field="${st.field}" placeholder="${attr(st.ph)}" spellcheck="true" autocapitalize="sentences">${esc(A[st.field] || "")}</textarea>`;
       if (st.field === "idea") body += `<div class="btn-row"><button class="btn small" data-act="surprise">${ic("dice")} Surprise me</button><button class="btn small" data-act="cleanField" data-field="idea">${ic("check")} Quick fix spelling</button></div><div id="detected" class="detected"></div>`;
       const list = st.sen ? SEN[st.sen] : SEN.idea; const show = st.show || (v => v + ".");
+      const ai = (D.aiSug || {})[st.field] || [];
+      if (S.geminiKey) body += `<div class="btn-row"><button class="btn small" data-act="aiSug" data-field="${st.field}">${ic("robot")} ${ai.length ? "New" : "Get"} 10 AI suggestions (Gemini)</button></div>`;
+      if (ai.length) body += `<div class="small muted">Gemini suggestions:</div><div class="sugs">${ai.map((c, k) => `<button class="sug ai ${A[st.field] === c ? "on" : ""}" style="animation-delay:${k * 40}ms" data-act="setField" data-field="${st.field}" data-val="${attr(c)}">${ic("robot", "sm")}<span>${esc(show(c))}</span></button>`).join("")}</div>`;
       body += `<div class="small muted" style="margin-top:12px">${st.field === "idea" ? "Example ideas for this app type" : "Smart suggestions for your idea"} – tap to use:</div><div class="sugs">${list.map((c, k) => `<button class="sug ${A[st.field] === c ? "on" : ""}" style="animation-delay:${k * 40}ms" data-act="setField" data-field="${st.field}" data-val="${attr(c)}">${ic(k % 2 ? "sparkles" : "bulb", "sm")}<span>${esc(show(c))}</span></button>`).join("")}</div>`;
     } else if (st.type === "list") {
       const sd = n => { const d = KB.screenDesc[n.toLowerCase()]; return d ? "The " + n + " screen " + d + "." : "A screen for " + n.toLowerCase() + " with one clear main action."; };
       body += `<div class="opts">${A.screens.map((s, k) => `<div class="opt on"><span class="num badge none">${k + 1}</span><span class="grow"><b>${esc(s)}</b><small>${esc(sd(s))}</small></span><button class="icon-btn" data-act="rmScreen" data-i="${k}" aria-label="Remove ${attr(s)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
         <p class="small muted">${A.screens.length} screen${A.screens.length === 1 ? "" : "s"} selected.</p>
         <div class="add-row"><input id="add-screen" type="text" placeholder="Add a screen, for example Profile"><button class="btn" data-act="addScreenInput">Add</button></div>
-        <div class="small muted" style="margin-top:12px">Smart suggestions – tap to add:</div><div class="opts">${[...new Set([...sug.screens, "Onboarding", "Search", "Favorites", "History", "Statistics", "Profile", "Help"])].filter(s => !A.screens.includes(s)).map(s => `<button class="opt" data-act="addScreen" data-val="${attr(s)}"><span class="box">+</span><span><b>${esc(s)}</b><small>${esc(sd(s))}</small></span></button>`).join("")}</div>`;
+        <div class="small muted" style="margin-top:12px">Smart suggestions – tap to add:</div><div class="opts">${[...new Set([...sug.screens, ...Engine.detect(A.idea).flatMap(p => p.s), "Onboarding", "Search", "Favorites", "History", "Statistics", "Calendar", "Reminders", "Achievements", "Tips", "Profile", "Help", "Backup"])].slice(0, 16).filter(s => !A.screens.includes(s)).map(s => `<button class="opt" data-act="addScreen" data-val="${attr(s)}"><span class="box">+</span><span><b>${esc(s)}</b><small>${esc(sd(s))}</small></span></button>`).join("")}</div>`;
     } else if (st.type === "multi") {
       const opts = [...new Set([...st.options(sug), ...(A[st.field] || [])])];
       const flagged = Engine.conflicts(A, S).filter(c => c.step === st.id).length > 0;
@@ -308,7 +313,10 @@
       body += `<div class="row"><input id="f-sent" class="grow" type="range" min="${min}" max="60" value="${Math.min(60, Math.max(min, A.sentences))}"><input id="f-sent-n" type="number" min="${min}" max="100" value="${A.sentences}" style="width:96px" inputmode="numeric"></div>
         <div class="chips">${[["Short", min], ["Standard", 20], ["Detailed", 30], ["Full spec", 45]].map(([l, n]) => `<button class="chip ${A.sentences == n ? "on" : ""}" data-act="setSent" data-n="${n}">${l} · ${n}</button>`).join("")}</div>
         <p class="small muted">Minimum is ${min} (one per switched-on section). Role and final-check lines are added outside the count.</p>
-        <div id="budget" class="budget"></div>`;
+        <div id="budget" class="budget"></div>
+        <details class="adv"><summary>Adjust section weights</summary><p class="small muted">Give important sections more sentences. 1 = normal.</p>
+        ${Engine.enabledSections(S).map(([id, l]) => `<div class="brow"><span>${esc(l)}</span><input type="range" min="0.5" max="4" step="0.5" data-weight="${id}" value="${(S.budget || {})[id] || ({ screens: 3, steps: 3, rules: 2.5 }[id] || 1)}"><span class="num" id="w-${id}">${(S.budget || {})[id] || ({ screens: 3, steps: 3, rules: 2.5 }[id] || 1)}</span></div>`).join("")}
+        <div class="btn-row"><button class="btn small" data-act="resetWeights">Reset weights</button></div></details>`;
     } else if (st.type === "icon") {
       body += `<div class="small muted">Launcher icon ideas – tap to use, or write your own:</div>
         <div class="sugs">${ICS.launcher.map((c, k) => `<button class="sug ${A.icon === c ? "on" : ""}" data-act="setField" data-field="icon" data-val="${attr(c)}">${ic(["palette", "art", "magic"][k] || "palette", "sm")}<span>${esc(ucf(c))}.</span></button>`).join("")}</div>
@@ -362,6 +370,7 @@
     return `<h2>Check & clean</h2>
       <div class="card"><div class="score">${ring(sc.score)}<div><b>Prompt quality</b><p class="small muted" style="margin:0">${sc.score >= 85 ? "Excellent – ready to build." : sc.score >= 65 ? "Good. A few improvements below." : "Add more detail for a better prompt."}</p></div></div>
         ${sc.tips.length ? `<ul class="tips">${sc.tips.slice(0, 4).map(t => `<li>${esc(t.tip)} <span class="muted">(+${t.pts})</span></li>`).join("")}</ul>` : ""}</div>
+      ${clarifyCard()}
       ${conf.map(c => `<div class="card conflict"><div class="t">${ic("warning")} ${esc(c.msg)}</div><div class="btn-row"><button class="btn small" data-act="gostepId" data-id="${c.step}">Fix it</button></div></div>`).join("")}
       <div class="card"><div class="row"><h3 class="grow" style="margin:0">Spelling & clarity</h3><span class="privacy-badge">${REV && REV.online ? "🌐 + online grammar" : "📴 offline rules"}</span></div>
         ${!REV ? `<p class="muted"><span class="spin">◌</span> Checking your answers…</p>` : items.length ? "" : `<p class="muted">✓ No spelling or grammar problems found.</p>`}
@@ -383,13 +392,23 @@
       const before = A[f] || ""; if (!before.trim()) continue;
       let t = before, notes = [];
       if (S.onlineGrammar && online()) { try { const r = await langTool(before); if (r.n) { t = r.text; notes.push(r.n + " grammar/spelling fix" + (r.n > 1 ? "es" : "")); } usedOnline = true; } catch (e) { } }
-      const c = Engine.clean(t); t = c.after; notes = notes.concat(c.changes.slice(0, 4));
+      const c = Engine.clean(t, preserveList()); t = c.after; notes = notes.concat(c.changes.slice(0, 4));
       if (t.trim() !== before.trim()) items.push({ field: f, label, before, after: t, d: Engine.diff(before, t), notes, status: S.autoApply ? "accepted" : "pending" });
     }
     if (S.autoApply) items.forEach(x => { D.a[x.field] = x.after; });
     D.cleaned = true; saveD();
     REV = { items, online: usedOnline };
     if (stack[stack.length - 1].view === "review") { const y = $("#view").scrollTop; render(); $("#view").scrollTop = y; }
+  }
+  const preserveList = () => String(S.preserve || "").split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+  let CLQ = null;
+  function clarifyCard() {
+    if (!CLQ) CLQ = Engine.clarify(D.a).map(q => Object.assign(q, { ans: "" }));
+    if (!CLQ.length) return "";
+    return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${ic("chat")} ${CLQ.length} quick question${CLQ.length > 1 ? "s" : ""} to improve your prompt</h3></div>
+      <p class="small muted">Some answers are short or general. Answer what you can – the answers are folded into your prompt.</p>
+      ${CLQ.map((q, k) => `<label class="lbl" for="clq-${k}">${esc(q.q)}</label><input id="clq-${k}" type="text" data-clq="${k}" value="${attr(q.ans)}" placeholder="${attr(q.ph)}">`).join("")}
+      <div class="btn-row"><button class="btn small primary" data-act="foldClq">${ic("magic")} Fold answers in</button>${S.geminiKey ? `<button class="btn small" data-act="aiClq">${ic("robot")} Smarter questions (Gemini)</button>` : ""}<button class="btn small ghost" data-act="skipClq">Skip</button></div></div>`;
   }
   function ring(score) { const C = 2 * Math.PI * 36; return `<div class="ring"><svg viewBox="0 0 84 84"><circle class="bg" cx="42" cy="42" r="36"/><circle class="fg" cx="42" cy="42" r="36" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - score / 100)}"/></svg><div class="score-num">${score}</div></div>`; }
   function animateRings() { document.querySelectorAll(".ring .fg").forEach(c => requestAnimationFrame(() => requestAnimationFrame(() => { c.style.strokeDashoffset = c.dataset.off; }))); }
@@ -401,10 +420,13 @@
     const sc = Engine.score(D.a, S, { cleaned: D.cleaned });
     const fmt = Engine.modelFmt(S);
     const summary = Engine.summary(D.a);
-    return `<div class="card"><div class="score">${ring(sc.score)}<div><b>${esc(D.a.appName || "Your app prompt")}</b><div class="stats"><span class="stat">${RES.count} sentences${RES.count !== RES.asked ? ` (asked ${RES.asked})` : ""}</span><span class="stat">${RES.words} words</span><span class="stat">≈ ${RES.tokens} tokens</span><span class="stat">${esc((KB.models.find(m => m.id === S.model) || {}).label)} · ${esc(fmt)}</span></div></div></div></div>
-      <div class="btn-row"><button class="btn primary copy-btn" data-act="copyPrompt">${ic("clipboard")} Copy</button><button class="btn" data-act="share">${ic("outbox")} Share</button><button class="btn" data-act="exportSheet">${ic("inbox")} Save</button></div>
-      <div class="tabs" role="tablist"><button class="tab ${resTab === "prompt" ? "on" : ""}" data-act="tab" data-t="prompt" role="tab">Compiled prompt</button><button class="tab ${resTab === "sum" ? "on" : ""}" data-act="tab" data-t="sum" role="tab">Choices summary</button></div>
-      ${resTab === "prompt" ? `<div id="gen" class="gen-anim" aria-hidden="true">${KB.sections.map(() => "<i></i>").join("")}</div><div id="pbox" class="prompt-box" tabindex="0" aria-label="Generated prompt" hidden></div>`
+    return `<div class="card"><div class="score">${ring(sc.score)}<div><b>${esc(D.a.appName || "Your app prompt")}</b><div class="stats"><span class="stat">${RES.count} sentences${RES.count !== RES.asked ? ` (asked ${RES.asked})` : ""}</span><span class="stat">${RES.words} words</span><button class="stat linkish" data-act="tokens" style="text-decoration:none">≈ ${RES.tokens} tokens ›</button><span class="stat">${esc((KB.models.find(m => m.id === S.model) || {}).label)} · ${esc(fmt)}</span></div></div></div></div>
+      <div class="btn-row"><button class="btn primary copy-btn" data-act="copyPrompt">${ic("clipboard")} Copy</button><button class="btn" data-act="share">${ic("outbox")} Share</button><button class="btn" data-act="exportSheet">${ic("inbox")} Save</button><button class="btn" data-act="shareLink">${ic("link")} Link / QR</button></div>
+      <div class="btn-row"><button class="btn block" data-act="openTools">${ic("hammer")} Build tools: manifest, Play check, offline, flow map</button></div>
+      <div class="tabs" role="tablist"><button class="tab ${resTab === "prompt" ? "on" : ""}" data-act="tab" data-t="prompt" role="tab">Full</button><button class="tab ${resTab === "product" ? "on" : ""}" data-act="tab" data-t="product" role="tab">Product</button><button class="tab ${resTab === "code" ? "on" : ""}" data-act="tab" data-t="code" role="tab">Code</button><button class="tab ${resTab === "sum" ? "on" : ""}" data-act="tab" data-t="sum" role="tab">Summary</button></div>
+      ${slotsCard()}
+      ${resTab === "product" || resTab === "code" ? `<p class="small muted">${resTab === "product" ? "For brainstorming in Gemini, ChatGPT or Claude: improvements, risks and an MVP scope." : "For AI coding tools (Cursor, Windsurf, Bolt, Claude Code): screens, rules, files and build steps."}</p><div class="prompt-box" tabindex="0">${esc(curText())}</div>`
+      : resTab === "prompt" ? `<div id="gen" class="gen-anim" aria-hidden="true">${KB.sections.map(() => "<i></i>").join("")}</div><div id="pbox" class="prompt-box" tabindex="0" aria-label="Generated prompt" hidden></div>`
         : `<div class="card"><table class="sum-table">${summary.map(([k, v]) => `<tr data-act="gostepLabel" data-l="${attr(k)}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table><p class="small muted">Tap a row to edit it.</p></div>`}
       <div class="btn-row"><button class="btn primary copy-btn block" data-act="copyPrompt">${ic("clipboard")} Copy prompt</button></div>
       <h3>Finish in a real AI</h3><p class="small muted">Copies the prompt and opens the AI. Paste it if the box is empty.</p>
@@ -413,6 +435,13 @@
       <div class="card" style="margin-top:16px"><label class="lbl" for="q-len" style="margin-top:0">Change length: <span id="q-len-v" class="num">${D.a.sentences}</span> sentences</label><input id="q-len" type="range" min="${Engine.enabledSections(S).length}" max="60" value="${D.a.sentences}">
         <div class="btn-row"><button class="btn small" data-act="editAnswers">${ic("pencil")} Edit answers</button><button class="btn small" data-go="name">${ic("search")} Check app name</button><button class="btn small" data-act="newPrompt">${ic("sparkles")} New prompt</button></div></div>`;
   };
+  function curText() { if (resTab === "product" || resTab === "code") { const sp = Engine.split(D.a, S); return resTab === "product" ? sp.product : sp.code; } return RES.text; }
+  function slotsCard() {
+    const sl = Engine.slots(RES.text); if (!sl.length) return "";
+    return `<div class="card"><h3 style="margin:0 0 4px">${ic("key")} Fill-in slots (${sl.length})</h3><p class="small muted">These details are still open. Fill them now or later – the rest of the prompt stays the same.</p>
+      ${sl.map((x, k) => `<label class="lbl" for="slot-${k}">${esc(x.replace(/\[|\]/g, "").replace(/_/g, " ").toLowerCase())}</label><input id="slot-${k}" type="text" data-slot="${attr(x.replace(/\[|\]/g, ""))}" placeholder="${attr(x)}">`).join("")}
+      <div class="btn-row"><button class="btn small primary" data-act="fillSlots">Fill slots</button></div></div>`;
+  }
   AFTER.result = p => {
     animateRings();
     if (resTab !== "prompt") return;
@@ -426,8 +455,53 @@
     const title = D.a.appName || (D.a.idea || "Untitled").slice(0, 50);
     const item = { id: D.hid || uid(), ts: Date.now(), title, prompt: RES.text, a: JSON.parse(JSON.stringify(D.a)), model: S.model, score: Engine.score(D.a, S, { cleaned: D.cleaned }).score, pin: false, tags: [(Engine.archetype(D.a.archetype) || {}).label || "App"] };
     const ix = H.findIndex(h => h.id === item.id);
-    if (ix >= 0) { item.pin = H[ix].pin; H.splice(ix, 1); }
+    if (ix >= 0) { item.pin = H[ix].pin; item.icon = H[ix].icon; item.status = H[ix].status; item.tags = H[ix].tags || item.tags; H.splice(ix, 1); }
     H.unshift(item); D.hid = item.id; saveD(); saveH();
+  }
+
+  /* ---------------- build tools (V3) ---------------- */
+  let toolTab = "manifest";
+  VIEWS.tools = () => {
+    const A = D.a; const T = [["manifest", "Manifest"], ["play", "Play check"], ["offline", "Offline"], ["flow", "Flow map"], ["snip", "Snippets"]];
+    let body = "";
+    if (toolTab === "manifest") { const m = Engine.manifest(A);
+      body = `<p class="small muted">A starter manifest.json for ${esc(A.appName || "your app")}, made from your answers. Short name: <b>${esc(m.short)}</b> (max 12 characters, shown under the icon).</p>
+        <div class="prompt-box" style="max-height:44vh">${esc(m.json)}</div>
+        <div class="btn-row"><button class="btn small primary" data-act="copyText" data-t="${attr(m.json)}">${ic("clipboard")} Copy</button><button class="btn small" data-act="dlManifest">${ic("inbox")} Download manifest.json</button></div>
+        <h3>Icon & asset checklist</h3><div class="opts">${m.checklist.map(c => `<div class="opt"><span class="box"></span><span>${esc(c)}</span></div>`).join("")}</div>`; }
+    if (toolTab === "play") { const a = Engine.audit(A);
+      body = `<div class="card ${a.bad ? "conflict" : ""}"><b>${ic(a.bad ? "warning" : "check")} ${esc(a.verdict)}</b><p class="small muted" style="margin:4px 0 0">Checks whether your planned features fit a Google Play web-app package (Trusted Web Activity).</p></div>
+        ${a.items.length ? `<h3>Your features</h3><div class="opts">${a.items.map(x => `<div class="opt audit ${x.lvl}"><span class="box">${x.lvl === "ok" ? "✓" : x.lvl === "warn" ? "!" : "✕"}</span><span>${esc(x.t)}</span></div>`).join("")}</div>` : `<p class="muted">No special device features found – a standard PWA package works.</p>`}
+        <h3>Required for every Google Play release</h3><div class="opts">${a.req.map(x => `<div class="opt"><span class="box"></span><span>${esc(x.t)}</span></div>`).join("")}</div>`; }
+    if (toolTab === "offline") { const o = Engine.offline(A); const sim = !!D.simOff;
+      body = `<p class="small muted">See which screens work without internet.</p>
+        <label class="switch"><span>${ic("cloud")} Simulate offline</span><input type="checkbox" data-act-change="simOff" ${sim ? "checked" : ""}></label>
+        <div class="phone ${sim ? "off" : ""}">${o.map(x => `<div class="ph-row ${x.st}"><b>${esc(x.n)}</b><span class="badge ${x.st === "ok" ? "Open" : x.st === "partly" ? "Some" : "Crowded"}">${x.st === "ok" ? "Works offline" : x.st === "partly" ? "Partly" : "Needs internet"}</span><small>${esc(x.why)}</small></div>`).join("")}</div>`; }
+    if (toolTab === "flow") { const f = Engine.flow(A);
+      body = `<p class="small muted">How users move between your ${f.nodes.length} screens. The Back button always returns.</p>${flowSVG(f)}
+        <h3>Checks</h3>${f.notes.map(n => `<div class="note">${esc(n)}</div>`).join("")}
+        <h3>Text view</h3><ul class="small">${f.edges.map(e => `<li>${esc(e[0])} → ${esc(e[1])}</li>`).join("")}</ul>`; }
+    if (toolTab === "snip") {
+      body = `<p class="small muted">Add ready-made blocks from open prompt patterns and public standards. They are added at the end of your prompt (outside the sentence count).</p>
+        <div class="opts">${KB.snippets.map(x => { const on = (S.snippets || []).includes(x.id); return `<button class="opt ${on ? "on" : ""}" data-act="toggleSnip" data-id="${x.id}"><span class="box"></span><span><b>${esc(x.label)}</b><small>${esc(x.text)}</small><small class="src-tag">Source: ${esc(x.src)}</small></span></button>`; }).join("")}</div>`; }
+    return `<div class="tabs scroll" role="tablist">${T.map(([k, l]) => `<button class="tab ${toolTab === k ? "on" : ""}" data-act="toolTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}
+      <div class="btn-row"><button class="btn" data-act="backToResult">${ic("clipboard")} Back to my prompt</button></div>`;
+  };
+  AFTER.tools = () => { document.querySelectorAll(".flow .edge").forEach((e, i) => { e.style.animationDelay = (i * 80) + "ms"; }); };
+  function flowSVG(f) {
+    if (!f.nodes.length) return `<p class="muted">Add screens first.</p>`;
+    const depth = {}; depth[f.hub] = 0; let changed = true, g = 0;
+    while (changed && g++ < 20) { changed = false; f.edges.forEach(([a, b]) => { if (depth[a] != null && depth[b] == null) { depth[b] = depth[a] + 1; changed = true; } }); }
+    f.nodes.forEach(n => { if (depth[n] == null) depth[n] = 1; });
+    const levels = []; f.nodes.forEach(n => (levels[depth[n]] = levels[depth[n]] || []).push(n));
+    const W = 340, bw = 96, bh = 34, gapY = 74; const pos = {};
+    levels.forEach((row, d) => { const per = Math.min(row.length, 3); row.forEach((n, i) => { const r = Math.floor(i / 3), c = i % 3; const cnt = Math.min(row.length - r * 3, 3); const x = (W / (cnt + 1)) * (c + 1); pos[n] = { x, y: 24 + (levels.slice(0, d).reduce((t, rw) => t + Math.ceil(rw.length / 3), 0) + r) * gapY }; }); });
+    const H = Math.max(...Object.values(pos).map(p => p.y)) + 50;
+    const short = t => t.length > 13 ? t.slice(0, 12) + "…" : t;
+    return `<svg class="flow" viewBox="0 0 ${W} ${H}" role="img" aria-label="Screen flow map">
+      ${f.edges.map(([a, b]) => { const p = pos[a], q = pos[b]; return `<path class="edge" d="M${p.x} ${p.y + bh / 2} C ${p.x} ${(p.y + q.y) / 2 + 10}, ${q.x} ${(p.y + q.y) / 2 - 10}, ${q.x} ${q.y - bh / 2}"/>`; }).join("")}
+      ${f.nodes.map((n, i) => { const p = pos[n]; return `<g class="node ${n === f.hub ? "hub" : ""}" style="animation-delay:${i * 60}ms"><rect x="${p.x - bw / 2}" y="${p.y - bh / 2}" width="${bw}" height="${bh}" rx="10"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle">${esc(short(n))}</text></g>`; }).join("")}
+    </svg>`;
   }
 
   /* ---------------- coach ---------------- */
@@ -504,19 +578,22 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   }
 
   /* ---------------- history ---------------- */
-  let hq = "";
+  let hq = "", hf = "All";
   VIEWS.history = () => {
-    const list = H.filter(h => !hq || (h.title + " " + (h.tags || []).join(" ") + " " + h.prompt).toLowerCase().includes(hq.toLowerCase())).sort((a, b) => (b.pin - a.pin) || b.ts - a.ts);
+    const list = H.filter(h => (hf === "All" || (h.status || "Idea") === hf || (h.tags || []).includes(hf)) && (!hq || (h.title + " " + (h.tags || []).join(" ") + " " + h.prompt).toLowerCase().includes(hq.toLowerCase()))).sort((a, b) => (b.pin - a.pin) || b.ts - a.ts);
     const grid = S.savedView === "grid";
-    const archIc = h => ARCH_IC[(h.a && h.a.archetype) || Engine.guessArchetype((h.a && h.a.idea) || "")] || "sparkles";
+    const allTags = [...new Set(H.flatMap(h => h.tags || []))];
+    const folderBar = `<div class="choice-bar">${["All", ...STATUSES].map(f => `<button class="chip ${hf === f ? "on" : ""}" data-act="hFilter" data-f="${attr(f)}">${esc(f)} <span class="muted num">${f === "All" ? H.length : H.filter(h => (h.status || "Idea") === f).length}</span></button>`).join("")}${allTags.map(t => `<button class="chip ${hf === t ? "on" : ""}" data-act="hFilter" data-f="${attr(t)}"># ${esc(t)}</button>`).join("")}</div>`;
+    const archIc = h => h.icon || ARCH_IC[(h.a && h.a.archetype) || Engine.guessArchetype((h.a && h.a.idea) || "")] || "sparkles";
     return `<div class="row"><input id="hq" class="grow" type="search" placeholder="Search saved prompts" value="${attr(hq)}">
         <div class="seg" style="flex:0 0 auto" role="group" aria-label="View"><button class="${!grid ? "on" : ""}" data-act="savedView" data-v="list" aria-label="List view">${ic("list", "sm")}</button><button class="${grid ? "on" : ""}" data-act="savedView" data-v="grid" aria-label="Grid view">${ic("grid", "sm")}</button></div></div>
+      ${folderBar}
       <div class="btn-row"><button class="btn small" data-act="exportAll">${ic("inbox")} Export backup</button><button class="btn small" data-act="importAll">${ic("outbox")} Import backup</button></div>
       ${!list.length ? `<div class="empty">No saved prompts${hq ? " match your search" : " yet"}.<br><br><button class="btn primary" data-act="newPrompt">${ic("sparkles")} Create your first prompt</button></div>`
-      : grid ? `<div class="saved-grid">${list.map((h, k) => `<div class="s-card flip" style="animation-delay:${k * 30}ms"><button class="s-open" data-act="hOpen" data-id="${h.id}">${ic(archIc(h), "ti3d")}<b>${h.pin ? "📌 " : ""}${esc(h.title)}</b><span class="d">${new Date(h.ts).toLocaleDateString()} · ${h.score || "–"}</span></button>
-          <div class="s-act"><button class="icon-btn" data-act="hCopy" data-id="${h.id}" aria-label="Copy">${ic("clipboard", "sm")}</button><button class="icon-btn" data-act="hPin" data-id="${h.id}" aria-label="${h.pin ? "Unpin" : "Pin"}">${ic("pin", "sm")}</button><button class="icon-btn" data-act="hDel" data-id="${h.id}" aria-label="Delete">${ic("trash", "sm")}</button></div></div>`).join("")}</div>`
-      : list.map(h => `<div class="card h-item">${ic(archIc(h), "ti3d")}<div class="grow"><div class="t">${h.pin ? "📌 " : ""}${esc(h.title)}</div><div class="d">${fmtDate(h.ts)} · ${esc((h.tags || []).join(", "))} · score ${h.score || "–"}</div>
-        <div class="btn-row"><button class="btn small primary" data-act="hOpen" data-id="${h.id}">Open</button><button class="btn small" data-act="hCopy" data-id="${h.id}">Copy</button><button class="btn small" data-act="hPin" data-id="${h.id}">${h.pin ? "Unpin" : "Pin"}</button><button class="btn small" data-act="hDel" data-id="${h.id}">Delete</button></div></div></div>`).join("")}`;
+      : grid ? `<div class="saved-grid">${list.map((h, k) => `<div class="s-card flip" style="animation-delay:${k * 30}ms"><button class="pick-ic" data-act="pickIcon" data-id="${h.id}" aria-label="Change icon">${ic(archIc(h), "ti3d")}<i>✎</i></button><span class="badge st">${esc(h.status || "Idea")}</span><button class="s-open" data-act="hOpen" data-id="${h.id}"><b>${h.pin ? "📌 " : ""}${esc(h.title)}</b><span class="d">${new Date(h.ts).toLocaleDateString()} · ${h.score || "–"}</span></button>
+          <div class="s-act"><button class="icon-btn" data-act="hCopy" data-id="${h.id}" aria-label="Copy">${ic("clipboard", "sm")}</button><button class="icon-btn" data-act="hPin" data-id="${h.id}" aria-label="${h.pin ? "Unpin" : "Pin"}">${ic("pin", "sm")}</button><button class="icon-btn" data-act="hEdit" data-id="${h.id}" aria-label="Folder and tags">${ic("dividers", "sm")}</button><button class="icon-btn" data-act="hDel" data-id="${h.id}" aria-label="Delete">${ic("trash", "sm")}</button></div></div>`).join("")}</div>`
+      : list.map(h => `<div class="card h-item"><button class="pick-ic" data-act="pickIcon" data-id="${h.id}" aria-label="Change icon">${ic(archIc(h), "ti3d")}<i>✎</i></button><div class="grow"><div class="t">${h.pin ? "📌 " : ""}${esc(h.title)}</div><div class="d"><span class="badge st">${esc(h.status || "Idea")}</span> ${fmtDate(h.ts)} · ${esc((h.tags || []).join(", "))} · score ${h.score || "–"}</div>
+        <div class="btn-row"><button class="btn small primary" data-act="hOpen" data-id="${h.id}">Open</button><button class="btn small" data-act="hCopy" data-id="${h.id}">Copy</button><button class="btn small" data-act="hPin" data-id="${h.id}">${h.pin ? "Unpin" : "Pin"}</button><button class="btn small" data-act="hEdit" data-id="${h.id}">Folder & tags</button><button class="btn small" data-act="hDel" data-id="${h.id}">Delete</button></div></div></div>`).join("")}`;
   };
 
   /* ---------------- settings ---------------- */
@@ -552,6 +629,12 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
       <details class="adv card"><summary>Advanced settings</summary>
         <h3>14 prompt sections</h3>${sw("__allSections", "Lock all 14 sections ON", allOn)}
         ${KB.sections.map(([id, l]) => sw("sections." + id, l, S.sections[id] !== false)).join("")}
+        <h3 style="margin-top:16px">Prompt extras</h3>
+        ${sw("slots", "Fill-in slots for empty answers", S.slots, "Empty answers become [[SLOTS]] you can fill later")}
+        <label class="lbl">Words the cleanup must never change</label><textarea data-set="preserve" placeholder="Etsy, HiProgress, my product names – separated by commas" style="min-height:70px">${esc(S.preserve || "")}</textarea>
+        <label class="lbl">My custom template (choose "My custom template" as output format)</label><textarea data-set="customTpl" placeholder="{{role}}&#10;App: {{app_name}}&#10;{{screens}}&#10;{{rules}}&#10;{{all}}&#10;{{final}}" style="min-height:110px">${esc(S.customTpl || "")}</textarea>
+        <p class="small muted">Placeholders: {{role}} {{app_name}} {{all}} {{final}} {{extras}} and every section: ${KB.sections.map(x => "{{" + x[0] + "}}").join(" ")}</p>
+        <div class="btn-row"><button class="btn small" data-act="openToolsSnip">${ic("puzzle")} Snippet mixer</button></div>
         <h3 style="margin-top:16px">Future app defaults</h3>
         ${row("Platform", sel("pwa.platform", [["android", "Android-first PWA"], ["cross", "Android + iOS PWA"], ["responsive", "Responsive website + PWA"]], S.pwa.platform))}
         ${row("Caching", sel("pwa.cache", [["cache", "Offline-first (cache-first)"], ["network", "Network-first"], ["swr", "Stale-while-revalidate"]], S.pwa.cache))}
@@ -602,6 +685,53 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     toggleMulti: el => { const f = el.dataset.field, v = el.dataset.val; const arr = D.a[f] || (D.a[f] = []);
       const ix = arr.indexOf(v); if (ix >= 0) arr.splice(ix, 1); else { arr.push(v); if (f === "online") { if (v === "None – fully offline") D.a.online = [v]; else D.a.online = D.a.online.filter(x => x !== "None – fully offline"); } }
       saveD(); vib(); rerender(); },
+    aiSug: async el => {
+      const f = el.dataset.field; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is thinking…`;
+      const form = { idea: "full app idea sentences starting with 'A' or 'An'", users: "noun phrases that describe a specific target user group, starting in lowercase, like 'busy parents who…'", problem: "clauses that describe the user's pain, starting in lowercase, like 'they forget…'", wow: "noun phrases describing one standout feature, starting in lowercase, like 'a glass that fills…'", retention: "clauses that complete the sentence 'People will come back because …', starting with 'they' or 'their'", icon: "launcher icon descriptions" }[f] || "short sentences";
+      try {
+        const A = D.a; const ctx = { app_name: A.appName, idea: A.idea, users: A.users, problem: A.problem, wow: A.wow, screens: A.screens };
+        const t = await gemini(`You help people plan Android apps. Based on this app, write 10 different, specific, high-quality suggestions for the field "${f}". Each must fit this exact app and be written as ${form}. Do not end them with a period. Return JSON: {"items":["..."]}\nApp: ${JSON.stringify(ctx)}`, { json: true });
+        const j = parseJSON(t); const items = (j && j.items || []).map(x => String(x).trim().replace(/[.]+$/, "")).filter(Boolean).slice(0, 10);
+        if (!items.length) throw new Error("No suggestions returned – try again");
+        D.aiSug = D.aiSug || {}; D.aiSug[f] = items; saveD(); rerender(); toast("10 Gemini suggestions ready");
+      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Get 10 AI suggestions (Gemini)"; }
+    },
+    resetWeights: () => { S.budget = {}; saveS(); RES = null; rerender(); },
+    foldClq: () => { let n = 0; CLQ.forEach((q, k) => { const v = (document.querySelector(`[data-clq="${k}"]`) || {}).value || ""; if (v.trim()) { if (q.gem) D.a.idea = Engine.frag(D.a.idea) + "; " + Engine.frag(v); else Engine.fold(D.a, q, v); n++; } }); saveD(); RES = null; CLQ = Engine.clarify(D.a).map(q => Object.assign(q, { ans: "" })); if (!n) { toast("Type at least one answer"); return; } REV = null; toast(n + " answer" + (n > 1 ? "s" : "") + " folded into your prompt"); vib(); rerender(true); },
+    skipClq: () => { CLQ = []; rerender(true); },
+    aiClq: async el => { el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Thinking…`;
+      try { const t = await gemini(`Ask 5 short, specific clarifying questions that would most improve this Android app idea before building it. Return JSON {"items":["..."]}. App: ${JSON.stringify({ name: D.a.appName, idea: D.a.idea, users: D.a.users, problem: D.a.problem, wow: D.a.wow, screens: D.a.screens })}`, { json: true });
+        const j = parseJSON(t); const items = (j && j.items || []).slice(0, 5); if (!items.length) throw new Error("No questions returned");
+        CLQ = items.map((q, k) => ({ id: "g" + k, field: "idea", q: String(q), ph: "Your answer", ans: "", gem: true })); rerender(true);
+      } catch (e) { toast(e.message); el.disabled = false; } },
+    fillSlots: () => { const map = {}; document.querySelectorAll("[data-slot]").forEach(i => map[i.dataset.slot] = i.value); const before = RES.text; RES.text = Engine.fillSlots(RES.text, map); if (RES.text === before) { toast("Type a value for at least one slot"); return; } saveToHistory(); toast("Slots filled"); stack[stack.length - 1].params.instant = true; rerender(true); },
+    tokens: () => { const t = Engine.tokens(curText()); openSheet("Token estimate", `<p class="small muted">Rough estimate of how much of each AI's memory (context window) this prompt uses. ${t[0].w} words.</p>
+        ${t.map(x => `<div class="brow" style="grid-template-columns:9.5em 1fr 5em"><span>${esc(x.m)}</span><span class="bt"><i style="transform:scaleX(${Math.max(0.02, x.pct / 100)})"></i></span><span class="num">${x.t.toLocaleString()}</span></div>`).join("")}
+        <p class="small muted">Every model handles this size easily. Very small local models (8K context) should still fit prompts under about 6,000 tokens.</p>`); },
+    openTools: () => go("tools", {}),
+    openToolsSnip: () => { toolTab = "snip"; go("tools", {}); },
+    toolTab: el => { toolTab = el.dataset.t; rerender(); },
+    backToResult: () => { RES = Engine.build(D.a, S); saveToHistory(); const prev = stack[stack.length - 2]; if (prev && prev.view === "result") { prev.params.instant = true; history.back(); } else go("result", { instant: true }); },
+    toggleSnip: el => { const id = el.dataset.id; S.snippets = S.snippets || []; const i = S.snippets.indexOf(id); if (i >= 0) S.snippets.splice(i, 1); else S.snippets.push(id); saveS(); RES = null; vib(); rerender(); },
+    dlManifest: () => { download("manifest.json", Engine.manifest(D.a).json, "application/json"); toast("Saved to Downloads"); },
+    hFilter: el => { hf = el.dataset.f; rerender(); },
+    hEdit: el => { const h = H.find(x => x.id === el.dataset.id); if (!h) return; openSheet("Folder & tags", `<p class="small muted">${esc(h.title)}</p><label class="lbl">Folder (build status)</label>
+        <div class="seg">${STATUSES.map(st => `<button class="${(h.status || "Idea") === st ? "on" : ""}" data-act="hSetStatus" data-id="${h.id}" data-s="${attr(st)}">${esc(st)}</button>`).join("")}</div>
+        <label class="lbl" for="h-tags">Tags (comma separated)</label><input id="h-tags" type="text" value="${attr((h.tags || []).join(", "))}" placeholder="game, Google Play, client">
+        <div class="btn-row"><button class="btn primary" data-act="hSaveTags" data-id="${h.id}">Save</button></div>`); },
+    hSetStatus: el => { const h = H.find(x => x.id === el.dataset.id); h.status = el.dataset.s; saveH(); el.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === el)); vib(); rerender(); },
+    hSaveTags: el => { const h = H.find(x => x.id === el.dataset.id); h.tags = [...new Set(($("#h-tags").value || "").split(",").map(x => x.trim()).filter(Boolean))]; saveH(); closeSheet(); setTimeout(() => rerender(), 300); toast("Saved"); },
+    pickIcon: el => { const id = el.dataset.id; openSheet("Choose an icon", `<div class="icon-grid">${ICON_NAMES.map(n => `<button data-act="setIcon" data-id="${id}" data-n="${n}" aria-label="${n}">${ic(n)}</button>`).join("")}</div><div class="btn-row"><button class="btn small" data-act="setIcon" data-id="${id}" data-n="">Use automatic icon</button></div>`); },
+    setIcon: el => { const h = H.find(x => x.id === el.dataset.id); if (!h) return; h.icon = el.dataset.n || ""; saveH(); vib(20); closeSheet(); setTimeout(() => rerender(), 300); toast("Icon changed"); },
+    shareLink: async () => { openSheet("Share as link or QR", `<p class="muted"><span class="spin">◌</span> Preparing…</p>`);
+      try { const L = await makeShare(); const qrSvg = makeQR(L.qrUrl);
+        $("#sheet-body").innerHTML = `<p class="small muted">A read-only page with the app summary${L.full ? " and the full prompt" : ""}. No account or server – everything is inside the link.</p>
+          <div class="qr">${qrSvg}</div>${L.qrUrl !== L.url ? `<p class="small muted" style="text-align:center">The QR code holds the summary only. The link holds the full prompt.</p>` : ""}
+          <input type="text" readonly value="${attr(L.url)}" onclick="this.select()">
+          <div class="btn-row"><button class="btn primary" data-act="copyText" data-t="${attr(L.url)}">${ic("link")} Copy link</button>${navigator.share ? `<button class="btn" data-act="nativeShareLink" data-u="${attr(L.url)}">${ic("outbox")} Share</button>` : ""}<button class="btn" data-act="dlQR">${ic("inbox")} QR image</button></div>`;
+      } catch (e) { $("#sheet-body").innerHTML = `<p>Could not create the link: ${esc(e.message)}</p>`; } },
+    nativeShareLink: async el => { try { await navigator.share({ title: D.a.appName || "App idea", url: el.dataset.u }); } catch (e) { } },
+    dlQR: () => { const svg = document.querySelector(".qr svg"); if (svg) download(fileSafe(D.a.appName) + "-qr.svg", svg.outerHTML, "image/svg+xml"); },
     toggleIcon: el => { const v = el.dataset.val; const arr = D.a.icons || (D.a.icons = []); const ix = arr.indexOf(v); if (ix >= 0) arr.splice(ix, 1); else arr.push(v); saveD(); vib(); rerender(); },
     addMulti: el => { const f = el.dataset.field; const v = ($("#add-multi").value || "").trim(); if (!v) return; (D.a[f] = D.a[f] || []).push(v); saveD(); rerender(); },
     setSent: el => { D.a.sentences = +el.dataset.n; saveD(); rerender(); },
@@ -613,7 +743,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     nextStep: () => {
       const st = STEPS[D.step];
       if (st.field === "idea" && (D.a.idea || "").trim().length < 8) { toast("Please describe your idea first (or tap Surprise me)"); const t = $("#f-idea"); if (t) t.focus(); return; }
-      if (D.step >= STEPS.length - 1) { REV = null; RES = null; go("review", {}); return; }
+      if (D.step >= STEPS.length - 1) { REV = null; RES = null; CLQ = null; go("review", {}); return; }
       go("wizard", { step: D.step + 1 });
     },
     preview: () => openSheet("Your choices", `<table class="sum-table">${Engine.summary(D.a).map(([k, v]) => `<tr data-act="sheetGo" data-l="${attr(k)}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table><p class="small muted">Tap a row to jump to it.</p>`),
@@ -637,7 +767,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     },
     generate: () => { RES = Engine.build(D.a, S); resTab = "prompt"; saveToHistory(); go("result", {}); if (S.autoCopy) copy(RES.text).then(ok => ok && toast("Prompt copied!")); },
     tab: el => { resTab = el.dataset.t; const p = stack[stack.length - 1].params; p.instant = true; rerender(); },
-    copyPrompt: async el => { const ok = await copy(RES.text); if (!ok) { toast("Copy failed – select the text and copy"); return; } vib(25); toast("Copied!"); document.querySelectorAll(".copy-btn").forEach(b => { const old = b.dataset.old || b.innerHTML; b.dataset.old = old; b.innerHTML = "✓ Copied"; b.classList.add("copied"); setTimeout(() => { b.innerHTML = old; b.classList.remove("copied"); }, 2000); }); },
+    copyPrompt: async el => { const ok = await copy(curText()); if (!ok) { toast("Copy failed – select the text and copy"); return; } vib(25); toast("Copied!"); document.querySelectorAll(".copy-btn").forEach(b => { const old = b.dataset.old || b.innerHTML; b.dataset.old = old; b.innerHTML = "✓ Copied"; b.classList.add("copied"); setTimeout(() => { b.innerHTML = old; b.classList.remove("copied"); }, 2000); }); },
     share: async () => { const title = D.a.appName || "App prompt"; if (navigator.share) { try { await navigator.share({ title, text: RES.text }); } catch (e) { } } else { await copy(RES.text); toast("Sharing isn't available here – prompt copied instead"); } },
     exportSheet: () => openSheet("Save / export", `<div class="menu-list">
         <button data-act="dl" data-k="txt"><span class="mi">📄</span>Prompt as .txt</button>
@@ -649,7 +779,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
       if (k === "md") download(base + "-prompt.md", `# ${D.a.appName || "App prompt"}\n\n` + RES.text, "text/markdown");
       if (k === "json") download(base + "-bundle.json", JSON.stringify({ app: "PWA App Idea to Prompt Builder", version: VERSION, created: new Date().toISOString(), answers: D.a, settings: { model: S.model, format: S.format, tone: S.tone, framework: S.framework, sections: S.sections, pwa: S.pwa }, prompt: RES.text }, null, 2), "application/json");
       closeSheet(); toast("Saved to Downloads"); },
-    openAI: async el => { const ai = el.dataset.ai; await copy(RES.text); const enc = encodeURIComponent(RES.text); const short = enc.length < 7000;
+    openAI: async el => { const ai = el.dataset.ai; const txt = curText(); await copy(txt); const enc = encodeURIComponent(txt); const short = enc.length < 7000;
       const url = ai === "gemini" ? "https://gemini.google.com/app" : ai === "chatgpt" ? (short ? "https://chatgpt.com/?q=" + enc : "https://chatgpt.com/") : (short ? "https://claude.ai/new?q=" + enc : "https://claude.ai/new");
       toast(ai === "gemini" || !short ? "Prompt copied – paste it in the chat box" : "Prompt copied and opened"); vib(); window.open(url, "_blank", "noopener"); },
     aiPolish: async el => { el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is reviewing…`;
@@ -688,6 +818,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
         <button data-act="m" data-v="name">${ic("search", "mi3d")}Name & Market Check</button>
         <button data-act="m" data-v="coach">${ic("chat", "mi3d")}Prompt Coach</button>
         <button data-act="m" data-v="history">${ic("saved", "mi3d")}Saved Prompts</button>
+        <button data-act="m" data-v="tools">${ic("hammer", "mi3d")}Build tools</button>
         <button data-act="m" data-v="settings">${ic("gear", "mi3d")}Settings</button>
         <button data-act="moreApps">${ic("phone", "mi3d")}More apps by HiProgress</button>
         <a href="https://products.hiprogress.com" target="_blank" rel="noopener">${ic("bags", "mi3d")}HiProgress products</a>
@@ -702,6 +833,27 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
         <h3>What's new</h3><ul class="small">${CHANGELOG.map(c => `<li>${esc(c)}</li>`).join("")}</ul>`)
   };
   function rerender(keepScroll) { const y = $("#view").scrollTop; const cur = stack[stack.length - 1]; if (cur.view === "result" || cur.view === "wizard") cur.params.instant = true; dir = 0; render(); if (keepScroll !== false) $("#view").scrollTop = y; }
+
+  /* ---------------- share link + QR (V4) ---------------- */
+  const SHARE_BASE = () => location.protocol.startsWith("http") ? location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "") : "https://dmkrim.github.io/prompt-generator/";
+  async function pack(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let out = bytes, z = "0";
+    if (window.CompressionStream) { const cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw")); out = new Uint8Array(await new Response(cs).arrayBuffer()); z = "1"; }
+    let bin = ""; out.forEach(b => bin += String.fromCharCode(b));
+    return z + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  async function makeShare() {
+    const A = D.a; const sum = { t: A.appName || "App idea", i: A.idea, u: A.users, p: A.problem, w: A.wow, r: A.retention, s: A.screens, o: A.online, h: A.rules, ic: A.icon, sc: RES ? Engine.score(A, S, { cleaned: D.cleaned }).score : null };
+    const url = SHARE_BASE() + "share.html#" + await pack(Object.assign({ pr: RES ? RES.text : "" }, sum));
+    let qrUrl = url; if (url.length > 1000) qrUrl = SHARE_BASE() + "share.html#" + await pack(sum);
+    if (qrUrl.length > 1000) qrUrl = SHARE_BASE() + "share.html#" + await pack({ t: sum.t, i: sum.i, u: sum.u, p: sum.p, w: sum.w, s: sum.s });
+    return { url, qrUrl, full: !!RES };
+  }
+  function makeQR(text) {
+    if (!window.qrcode) return "";
+    try { const q = qrcode(0, "L"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 3, margin: 3, scalable: true }); } catch (e) { return `<p class="small muted">The text is too long for a QR code – use the link.</p>`; }
+  }
 
   /* ---------------- global events ---------------- */
   document.addEventListener("click", e => {
@@ -725,12 +877,15 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     if (t.dataset.field) { D.a[t.dataset.field] = t.value; saveD(); RES = null; if (t.dataset.field === "idea") updateDetected(); if (t.dataset.field === "appName") updateNameCount(); return; }
     if (t.id === "f-sent" || t.id === "f-sent-n") { const v = Math.max(Engine.enabledSections(S).length, Math.min(100, +t.value || 0)); D.a.sentences = v; saveD(); RES = null; const o = t.id === "f-sent" ? $("#f-sent-n") : $("#f-sent"); if (o) o.value = v; document.querySelectorAll('[data-act="setSent"]').forEach(c => c.classList.toggle("on", +c.dataset.n === v)); drawBudget(); return; }
     if (t.id === "q-len") { $("#q-len-v").textContent = t.value; return; }
+    if (t.dataset.weight) { S.budget = S.budget || {}; S.budget[t.dataset.weight] = +t.value; saveS(); RES = null; const o = $("#w-" + t.dataset.weight); if (o) o.textContent = t.value; drawBudget(); return; }
+    if (t.dataset.clq != null && CLQ) { CLQ[+t.dataset.clq].ans = t.value; return; }
     if (t.id === "nm") { const n = t.value.length; const c = $("#nm-count"); c.textContent = n + " / 30"; c.classList.toggle("bad", n > 30); $("#nm-notes").innerHTML = t.value.trim() ? Engine.nameNotes(t.value).map(x => `<div class="note ${x.bad ? "bad" : ""}">${x.bad ? "⚠" : "✓"} ${esc(x.t)}</div>`).join("") : ""; return; }
     if (t.id === "hq") { hq = t.value; const pos = t.selectionStart; rerender(); const n = $("#hq"); n.focus(); n.setSelectionRange(pos, pos); return; }
   });
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.id === "q-len") { D.a.sentences = +t.value; saveD(); RES = Engine.build(D.a, S); saveToHistory(); stack[stack.length - 1].params.instant = true; rerender(); toast(RES.count + " sentences"); return; }
+    if (t.dataset.actChange === "simOff") { D.simOff = t.checked; saveD(); rerender(true); return; }
     if (t.dataset.set) {
       const key = t.dataset.set; let v = t.type === "checkbox" ? t.checked : t.value;
       if (key === "__allSections") { KB.sections.forEach(([id]) => S.sections[id] = v ? true : (id === "screens" || id === "what")); }

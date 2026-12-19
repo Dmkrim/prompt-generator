@@ -15,15 +15,18 @@
   E.joinList = arr => { arr = arr.filter(Boolean); if (arr.length <= 1) return arr.join(""); return arr.slice(0, -1).join(", ") + " and " + arr[arr.length - 1]; };
 
   /* ---------- detection ---------- */
+  /* whole-word matching: "daily" must not match "ai", "card" must not match "car" */
+  const RE_CACHE = {};
+  E.kre = k => RE_CACHE[k] || (RE_CACHE[k] = new RegExp(k.length <= 3 ? "\\b" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b" : "\\b" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
   E.detect = text => {
-    const t = " " + String(text || "").toLowerCase() + " ";
-    return KB.patterns.map(p => ({ p, hits: p.k.filter(k => t.includes(k)).length }))
-      .filter(x => x.hits > 0).sort((a, b) => b.hits - a.hits).map(x => x.p);
+    const t = String(text || "");
+    return KB.patterns.map(p => { let first = 1e9, hits = 0; p.k.forEach(k => { const m = t.match(E.kre(k)); if (m) { hits++; first = Math.min(first, m.index); } }); return { p, hits, first }; })
+      .filter(x => x.hits > 0).sort((a, b) => (b.hits - a.hits) || (a.first - b.first)).map(x => x.p);
   };
   E.archetype = id => KB.archetypes.find(a => a.id === id);
   E.guessArchetype = text => {
     const t = String(text || "").toLowerCase();
-    const map = [["game", /game|tetris|puzzle|arcade|snake|play/], ["tracker", /track|habit|log|streak|water|sleep/], ["learning", /learn|quiz|flashcard|study|lesson|language/], ["business", /business|seller|price|invoice|shop|profit|inventory/], ["planner", /plan|task|todo|to-do|schedule|calendar/], ["wellbeing", /calm|breath|meditat|relax|stress|mood/], ["directory", /catalog|directory|list of|browse|recipes/]];
+    const map = [["game", /\b(games?|tetris|puzzles?|arcade|snake|play|player|levels?)\b/], ["learning", /\b(learn\w*|quiz\w*|flashcards?|study|lessons?|language|vocabulary|words)\b/], ["business", /\b(business|sellers?|pric\w*|invoices?|shop|profit|inventory|stock|clients?|etsy|orders?)\b/], ["tracker", /\b(track\w*|habits?|log|streaks?|water|sleep|reminders?|goals?)\b/], ["planner", /\b(plan\w*|tasks?|todo|to-do|schedul\w*|calendar|agenda|email)\b/], ["wellbeing", /\b(calm|breath\w*|meditat\w*|relax\w*|stress|mood|gratitude)\b/], ["directory", /\b(catalog\w*|directory|browse|recipes|collection|guide)\b/]];
     for (const [id, re] of map) if (re.test(t)) return id;
     return "utility";
   };
@@ -31,7 +34,7 @@
   /* ---------- suggestions ---------- */
   E.suggest = A => {
     const arch = E.archetype(A.archetype) || E.archetype(E.guessArchetype(A.idea));
-    const pats = E.detect([A.idea, A.problem, A.wow].join(" "));
+    const pats = E.detect([A.appName, A.idea].join(" "));
     const screens = uniq([...(pats[0] ? pats[0].s : []), ...arch.screens, ...(pats[1] ? pats[1].s : []), "Settings", "About"]).slice(0, 9);
     return {
       arch, pats,
@@ -47,61 +50,114 @@
   };
 
   /* ---------- full-sentence suggestions for every step ---------- */
-  E.topic = A => {
-    const pats = E.detect([A.idea, A.problem].join(" "));
-    for (const p of pats) { const t = KB.topic[p.k[0]]; if (t) return t; }
-    const arch = A.archetype || E.guessArchetype(A.idea);
-    return KB.archTopic[arch] || "this task";
+  const GOALS = { utility: "get a daily task done faster", tracker: "track their progress every day", game: "enjoy a quick game break", learning: "learn something new every day", directory: "find the right information fast", planner: "plan their day and get things done", business: "run their small business more easily", wellbeing: "feel calmer and more balanced" };
+  const art = w => /^[aeiou]/i.test(w) ? "an" : "a";
+  E.profile = A => {
+    const pats = E.detect([A.appName, A.idea].join(" "));
+    const archId = A.archetype || E.guessArchetype([A.appName, A.idea].join(" "));
+    const arch = E.archetype(archId) || KB.archetypes[0];
+    let P = null, pat = null;
+    for (const p of pats) { if (KB.prof[p.k[0]]) { P = KB.prof[p.k[0]]; pat = p; break; } }
+    const parsed = E.parseIdea([A.idea, A.appName].filter(Boolean).join(". "), archId, arch);
+    if (!P) P = parsed;
+    else if (parsed.aud) P = Object.assign({}, P, { who: [parsed.aud, `${parsed.aud} who want a simpler way to ${P.goal}`, ...P.who] });
+    return { P, pat, pats, archId, arch };
+  };
+  E.topic = A => E.profile(A).P.label;
+  /* read the topic, the users and the goal straight from the user's own words */
+  const plural = w => /(s|sh|ch|x)$/.test(w) ? w : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
+  const own = t => t.replace(/\b(my|our)\b/g, "their").replace(/\b(me|us)\b/g, "them");
+  E.parseIdea = (text, archId, arch) => {
+    let t = String(text || "").toLowerCase().replace(/[.!?]+\s.*$/, "").replace(/^\s*(i want |i need |make |build |create )?(an? |the )?/, "").trim();
+    let label = "", goal = "", aud = "";
+    const mFor = t.match(/\bfor (?:my |our |the |a |an )?([a-z][a-z\s-]{2,40}?)(?=\s(?:that|to|who|with|so|which|where)\b|[,.]|$)/);
+    if (mFor && !/^(free|fun|everyone|people|all|daily|work|home)$/.test(mFor[1].trim())) { const w = mFor[1].trim().split(/\s+/); w[w.length - 1] = plural(w[w.length - 1]); aud = w.join(" "); }
+    const mApp = t.match(/\bapp (?:to|that|which|for|where you can|where i can)\s+(?:helps? (?:you |people |users |me |us )?(?:to )?)?([a-z]+)\s+((?:my|your|our|their|the|a|an)\s+)?([a-z][a-z\s-]{2,40}?)(?=\s(?:for|with|so|and|in|on|that|by)\b|[,.]|$)/);
+    if (mApp && !/^(the|a|an|my|your)$/.test(mApp[1])) { goal = own((mApp[1].endsWith("s") && !/(ss|us)$/.test(mApp[1]) ? mApp[1].slice(0, -1) : mApp[1]) + " " + ((mApp[2] || "").trim() ? own(mApp[2].trim()) + " " : "") + mApp[3].trim()); label = mApp[3].trim().split(/\s+/).slice(-3).join(" "); }
+    if (!label) { const pre = t.split(/\s(?:for|that|to|which|with|where|so)\s|,/)[0].replace(/\b(simple|small|new|little|free|android|pwa|mobile)\b/g, "").replace(/\bapp(lication)?\b/g, "").trim(); label = pre.split(/\s+/).filter(Boolean).slice(-3).join(" "); }
+    if (!label || label.length < 3) label = arch.label.toLowerCase().split(" / ")[0];
+    label = label.replace(/\s+/g, " ").trim();
+    if (!goal) goal = GOALS[archId] || "get things done";
+    const who0 = aud || (archId === "game" ? "players who enjoy short game breaks" : `people who want to ${goal}`);
+    return {
+      label, goal, aud, parsed: true,
+      who: [who0, aud ? `${aud} who want a simpler way to ${goal}` : `beginners who want ${art(label)} ${label} app without ads or sign-ups`],
+      pains: [`existing ${label} apps are cluttered, full of ads or need an account`, arch.problem],
+      hooks: [`their ${label} is always up to date and one tap away`, arch.retention]
+    };
   };
   E.sentences = A => {
-    const archId = A.archetype || E.guessArchetype(A.idea);
-    const arch = E.archetype(archId) || KB.archetypes[0];
-    const t = E.topic(A);
-    const pats = E.detect([A.idea, A.problem, A.wow].join(" "));
-    const biz = archId === "business";
-    const idea = uniq([...(KB.archIdeas[archId] || []), ...KB.surprise.filter(x => E.guessArchetype(x) === archId)]).slice(0, 5);
+    const { P, pat, pats, archId, arch } = E.profile(A);
+    const L = P.label, g = P.goal, game = archId === "game", biz = archId === "business", learn = archId === "learning";
+    const w0 = (pat && pat.w) || arch.wow, c0 = (pat && pat.c) || arch.smart;
+    const hasIdea = (A.idea || "").trim().length > 6;
+    const idea = uniq([
+      ...(hasIdea ? [`${ucFirst(art(L))} ${L} app that helps ${P.who[0]} ${g}, with ${w0}`, `${ucFirst(art("offline"))} offline ${L} app for ${P.who[1]} that works without an account or ads`, `${ucFirst(art(L))} ${L} app with a smart engine that ${c0}`] : []),
+      ...(KB.archIdeas[archId] || []), ...KB.surprise.filter(x => E.guessArchetype(x) === archId), ...KB.surprise
+    ]).slice(0, 10);
     const users = uniq([
-      `busy adults who want to handle ${t} in under a minute a day`,
-      `beginners who have never used an app for ${t} and need simple, clear steps`,
-      `people who tried other apps for ${t} but gave up because they were too complicated`,
-      biz ? `small online sellers and makers who deal with ${t} every week` : `parents who want to manage ${t} for the whole family from one phone`,
+      P.who[0], P.who[1],
+      `first-time users who have never used an app to ${g}`,
+      `people who need ${art(L)} ${L} app that also works offline`,
+      `people who want to ${g} without spending more than a minute a day`,
+      `people who tried other apps to ${g} but gave up because of ads and sign-ups`,
+      `busy people who want to ${g} but keep forgetting during a full day`,
+      game ? "players who enjoy short sessions on the bus or during a break" : biz ? "small online sellers and makers who need this every week" : learn ? "adult learners with only 5 to 10 minutes a day" : `older adults who need big buttons and clear text to ${g}`,
+      `families who want to ${g} together and share their progress`,
+      `students and young adults who want to ${g} on a small budget`,
       arch.users
-    ]);
+    ]).slice(0, 10);
     const problem = uniq([
-      `they forget about ${t} because nothing reminds them at the right moment`,
-      `most apps for ${t} are full of ads, sign-ups and settings they never use`,
-      `keeping track of ${t} in notes or spreadsheets is slow and messy on a phone`,
-      `they can't see their progress with ${t}, so they lose motivation and stop`,
+      ...P.pains,
+      `they forget to ${g} because nothing reminds them at the right moment`,
+      `most apps that help people ${g} are full of ads, sign-ups and settings they never use`,
+      "keeping track in notes or spreadsheets is slow and messy on a phone",
+      `they can't see their progress, so they lose motivation and stop trying to ${g}`,
+      "they don't know where to start, so they give up before they begin",
+      "existing apps need internet and an account, which is slow and feels unsafe for personal data",
+      "it takes too many taps to do a simple thing, so they stop using the app after a few days",
       arch.problem
-    ]);
+    ]).slice(0, 10);
     const wow = uniq([
       ...pats.slice(0, 2).map(p => p.w),
-      `a smart daily suggestion for ${t}, based on what the user did before`,
-      `a one-tap summary card for ${t} that can be shared to WhatsApp`,
-      `results that update instantly while typing, with a smooth animation`,
+      /^[a-z]+s\b/.test(c0) ? `a smart engine that ${c0}` : `a smart engine where ${c0}`,
+      `a one-tap action that lets the user ${g} in under three seconds`,
+      `a beautiful progress animation that celebrates every time the user manages to ${g}`,
+      `a smart daily suggestion that tells the user the best next step to ${g}`,
+      ...(game ? ["a daily challenge with the same puzzle for every player", "satisfying haptic feedback and crisp sound on every move"] : ["a shareable summary card that can be sent to WhatsApp in one tap", "a calm home screen that shows only what matters today"]),
+      "a 'Surprise me' button that picks something useful when the user can't decide",
+      "full offline use with instant results, even in airplane mode",
       arch.wow
-    ]).slice(0, 6);
+    ]).slice(0, 12);
     const retention = uniq([
-      `they get a gentle reminder about ${t} at the time they choose`,
-      `they don't want to break the streak they see on the home screen`,
-      `their progress with ${t} is visible every time they open the app`,
-      `the app shows a fresh tip about ${t} every day`,
-      `their saved work is always one tap away when they need it again`
-    ]);
-    return { idea, users, problem, wow, retention, topic: t };
+      ...P.hooks,
+      "they get a gentle reminder at the time they choose",
+      "they don't want to break the streak they see on the home screen",
+      "their progress is visible every time they open the app",
+      "the app shows a fresh tip every day",
+      game ? "they want to beat their personal best score" : "their saved work is always one tap away",
+      "a weekly summary shows how much they improved",
+      "small rewards and badges mark every milestone",
+      "the first screen always shows the next useful step"
+    ]).slice(0, 10);
+    return { idea, users, problem, wow, retention, topic: L };
   };
 
   /* ---------- icon suggestions ---------- */
   E.icons = A => {
     const archId = A.archetype || E.guessArchetype(A.idea);
-    const txt = " " + [A.appName, A.idea, A.problem].join(" ").toLowerCase() + " ";
-    const hits = KB.iconBank.map(b => ({ b, n: b.k.filter(k => txt.includes(k)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).map(x => x.b);
+    const txt = " " + [A.appName, A.idea].join(" ").toLowerCase() + " ";
+    const hits = KB.iconBank.map(b => ({ b, n: b.k.filter(k => E.kre(k).test(txt)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).map(x => x.b);
     const color = KB.archColor[archId] || "sage green";
     const concepts = uniq([...hits.slice(0, 2).map(h => h.launch), KB.archIcon[archId]]);
+    const cc = k => concepts[k % concepts.length];
     const launcher = uniq([
-      `${concepts[0]}, drawn as one bold, flat white shape on a ${color} background`,
-      `${concepts[1] || concepts[0]}, in a soft 3D glossy style with a gentle shadow on a light background`,
-      `${concepts[2] || concepts[0]}, as a minimal line icon in ${color} on a white background`
+      `${cc(0)}, drawn as one bold, flat white shape on a ${color} background`,
+      `${cc(1)}, in a soft 3D glossy style with a gentle shadow on a light background`,
+      `${cc(2)}, as a minimal line icon in ${color} on a white background`,
+      `${cc(0)}, in a 3D clay style with soft rounded edges on a pastel ${color} background`,
+      `${cc(1)}, inside a white circle on a smooth ${color} gradient`,
+      archId === "game" ? `${cc(0)}, as retro pixel art on a dark background` : `${cc(2)}, as a friendly hand-drawn sticker with a thick white outline`
     ]);
     const syms = uniq([...(A.screens || []).map(s => KB.screenSym[String(s).toLowerCase()]), ...hits.slice(0, 4).map(h => h.sym), "settings", "share", "help"]).slice(0, 14);
     return { launcher, symbols: syms.map(sym => ({ sym, e: KB.symEmoji[sym] || (KB.iconBank.find(b => b.sym === sym) || {}).e || "◻️" })) };
@@ -126,13 +182,15 @@
   };
 
   /* ---------- cleanup (deterministic, no AI) ---------- */
-  E.clean = (text) => {
+  E.clean = (text, preserve) => {
+    const keep = new Set((preserve || []).map(w => String(w).trim().toLowerCase()).filter(Boolean));
     const before = String(text || "");
     const changes = [];
     let t = before.replace(/\s+/g, " ").trim();
     t = t.replace(/\s+([,.!?;:])/g, "$1").replace(/([,;:])(?=[A-Za-z])/g, "$1 ").replace(/([!?.]){2,}/g, "$1").replace(/,{2,}/g, ",");
     t = t.replace(/[A-Za-z][A-Za-z'-]*/g, w => {
       const low = w.toLowerCase();
+      if (keep.has(low)) return w;
       if (KB.misspell[low]) { const r = KB.misspell[low]; changes.push(w + " → " + r); return /^[A-Z]/.test(w) && !/^[A-Z]/.test(r) ? ucFirst(r) : r; }
       if (KB.terms[low] && w !== KB.terms[low]) { changes.push(w + " → " + KB.terms[low]); return KB.terms[low]; }
       if (w === "i") { changes.push("i → I"); return "I"; }
@@ -162,7 +220,7 @@
 
   /* ---------- contradictions ---------- */
   E.conflicts = (A, S) => {
-    const txt = [A.idea, A.problem, A.wow, A.retention, ...(A.online || []), ...(A.rules || []), ...(A.appSettings || [])].join(" | ");
+    const txt = [A.idea, A.wow, ...(A.online || []), ...(A.rules || []), ...(A.appSettings || [])].join(" | ");
     const out = [];
     const offline = (A.online || []).includes("None – fully offline");
     if (offline && (A.online || []).length > 1) out.push({ id: "offline-online", msg: "You picked 'None – fully offline' together with online extras. Remove one of them.", step: "online" });
@@ -228,11 +286,12 @@
     const sug = E.suggest(A);
     const screens = uniq(A.screens || []);
     const n = screens.length;
-    const users = E.frag(A.users) || sug.arch.users;
-    const problem = E.frag(A.problem) || sug.arch.problem;
-    const idea = E.frag(A.idea) || sug.arch.idea;
-    const wow = E.frag(A.wow) || sug.arch.wow;
-    const ret = E.frag(A.retention) || sug.arch.retention;
+    const sl = (v, name, d) => E.frag(v) || (S.slots ? "[[" + name + "]]" : d);
+    const users = sl(A.users, "TARGET_USERS", sug.arch.users);
+    const problem = sl(A.problem, "MAIN_PROBLEM", sug.arch.problem);
+    const idea = sl(A.idea, "APP_IDEA", sug.arch.idea);
+    const wow = sl(A.wow, "WOW_FEATURE", sug.arch.wow);
+    const ret = sl(A.retention, "COMES_BACK_BECAUSE", sug.arch.retention);
     const online = (A.online || []).filter(x => x !== "None – fully offline");
     const offline = !online.length;
     const diff = E.difficulty(A);
@@ -260,7 +319,8 @@
     C.wow = [`The wow feature is ${lc(wow)}.`,
       "Polish this feature first, with smooth 60 fps animation and haptic feedback on supported phones.",
       "The user should see it within the first minute of use."];
-    C.retention = [/^(they|it|every|each|when|there|people|users|he|she|we|you|the app|their)\b/i.test(ret) ? `People will come back because ${lc(ret)}.` : `People will come back because of ${lc(ret)}.`,
+    const clause = /^(they|it|every|each|when|there|people|users|he|she|we|you|their|its)\b/i.test(ret) || /\b(is|are|get|gets|want|wants|show|shows|keep|keeps|give|gives|bring|brings|appear|appears|work|works|grow|grows|answer|answers|arrive|arrives|remind|reminds|make|makes|feel|feels|see|sees|unlock|unlocks|mark|marks|tell|tells|stay|stays|help|helps)\b/i.test(ret);
+    C.retention = [clause ? `People will come back because ${lc(ret)}.` : `People will come back because of ${lc(ret)}.`,
       "A gentle, optional reminder can be turned off in Settings.",
       "Visible progress on the main screen makes every visit feel rewarding."];
     C.online = offline
@@ -295,7 +355,7 @@
       "A Share button opens the Android share sheet."];
     const ic = E.icons(A);
     const icSyms = (A.icons && A.icons.length ? A.icons : ic.symbols.map(x => x.sym));
-    C.icons = [`The launcher icon is ${lc(E.frag(A.icon) || ic.launcher[0])}.`,
+    C.icons = [`The launcher icon is ${lc(E.frag(A.icon) || (S.slots ? "[[LAUNCHER_ICON]]" : ic.launcher[0]))}.`,
       `Inside the app, use Material Symbols Rounded icons: ${E.joinList(icSyms)}.`,
       "Provide the launcher icon as 512 × 512 px and 192 × 192 px PNG files, plus a maskable version with the design inside the central 80% safe zone.",
       "Every icon button also has a short text label or an accessible name.",
@@ -368,32 +428,59 @@
     const appName = E.frag(A.appName) || "";
     const head = appName ? `App name: ${appName}` : "";
     const tag = id => id.replace(/[^a-z]/g, "_");
+    const snip = (S.snippets || []).map(id => KB.snippets.find(x => x.id === id)).filter(Boolean);
+    const extra = snip.map(x => x.text);
+    if (fmt === "custom" && (S.customTpl || "").trim()) {
+      const map = { role: pre, app_name: appName, final: post.join(" "), extras: extra.join(" "), market_research: note };
+      sections.forEach(x => map[x.id] = x.s.join(" "));
+      map.all = sections.map(x => x.label + ": " + x.s.join(" ")).join("\n\n");
+      return S.customTpl.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k) => map[k] != null ? map[k] : "");
+    }
+    if (fmt === "yaml") {
+      const q = v => JSON.stringify(v);
+      let t = ""; if (appName) t += `app_name: ${q(appName)}\n`; if (pre) t += `role: ${q(pre)}\n`;
+      sections.forEach(x => { t += `${tag(x.id)}:\n` + x.s.map(v => `  - ${q(v)}`).join("\n") + "\n"; });
+      if (note) t += `market_research: ${q(note)}\n`; if (extra.length) t += "extras:\n" + extra.map(v => `  - ${q(v)}`).join("\n") + "\n";
+      return t + `final_check: ${q(post.join(" "))}`;
+    }
+    if (fmt === "table") {
+      const c = v => String(v).replace(/\|/g, "\\|");
+      let t = ""; if (appName) t += `# ${appName}\n\n`; if (pre) t += `${pre}\n\n`;
+      t += "| Element | Definition |\n|---|---|\n" + sections.map(x => `| ${c(x.label)} | ${c(x.s.join(" "))} |`).join("\n") + "\n";
+      if (note) t += `| Market research | ${c(note)} |\n`; if (extra.length) t += `| Extras | ${c(extra.join(" "))} |\n`;
+      return t + `\n${post.join(" ")}`;
+    }
+    if (fmt === "oneline") return [pre, appName ? "App name: " + appName + "." : "", ...sections.map(x => x.label + ": " + x.s.join(" ")), note, ...extra, ...post].filter(Boolean).join(" ").replace(/\s+/g, " ");
     if (fmt === "json") {
       const o = {}; if (appName) o.app_name = appName; if (pre) o.role = pre;
-      sections.forEach(x => o[tag(x.id)] = x.s.join(" ")); if (note) o.market_research = note; o.final_check = post.join(" ");
+      sections.forEach(x => o[tag(x.id)] = x.s.join(" ")); if (note) o.market_research = note; if (extra.length) o.extras = extra; o.final_check = post.join(" ");
       return JSON.stringify(o, null, 2);
     }
     if (fmt === "xml") {
       let t = ""; if (pre) t += `<role>${pre}</role>\n\n`; if (head) t += `<app_name>${appName}</app_name>\n\n`;
       sections.forEach(x => t += `<${tag(x.id)} title="${x.label}">\n${x.s.join("\n")}\n</${tag(x.id)}>\n\n`);
       if (note) t += `<market_research>${note}</market_research>\n\n`;
+      if (extra.length) t += `<extras>\n${extra.join("\n")}\n</extras>\n\n`;
       return t + `<final_check>${post.join(" ")}</final_check>`;
     }
     if (fmt === "markdown") {
       let t = ""; if (head) t += `# ${appName}\n\n`; if (pre) t += `**Role:** ${pre}\n\n`;
       sections.forEach((x, i) => t += `## ${i + 1}. ${x.label}\n` + (x.s.length > 2 ? x.s.map(s => "- " + s).join("\n") : x.s.join(" ")) + "\n\n");
       if (note) t += `## Market research\n${note}\n\n`;
+      if (extra.length) t += `## Extras\n${extra.map(x => "- " + x).join("\n")}\n\n`;
       return t + `**Final check:** ${post.join(" ")}`;
     }
     if (fmt === "numbered") {
       let t = ""; if (pre) t += pre + "\n\n"; if (head) t += head + "\n\n";
       sections.forEach((x, i) => t += `${i + 1}. ${x.label}: ${x.s.join(" ")}\n\n`);
       if (note) t += `Market research: ${note}\n\n`;
+      if (extra.length) t += `Extras: ${extra.join(" ")}\n\n`;
       return t + post.join(" ");
     }
     let t = ""; if (pre) t += pre + "\n\n"; if (head) t += head + "\n\n";
     sections.forEach(x => t += `${x.label}: ${x.s.join(" ")}\n\n`);
     if (note) t += `Market research: ${note}\n\n`;
+    if (extra.length) t += `Extras: ${extra.join(" ")}\n\n`;
     return t + post.join(" ");
   };
 
@@ -437,6 +524,147 @@
   E.crowd = apps => { const n = apps.length; return n >= 7 ? "Crowded" : n >= 3 ? "Some" : "Open"; };
 
   E.countSentences = text => (String(text).match(/[^.!?]+[.!?]+(\s|$)/g) || []).length;
+
+
+  /* =========================================================
+     V3 + V4 tools
+     ========================================================= */
+  E.slots = text => uniq((String(text).match(/\[\[[A-Z0-9_ ]+\]\]/g) || []));
+  E.fillSlots = (text, map) => String(text).replace(/\[\[([A-Z0-9_ ]+)\]\]/g, (m, k) => (map[k] || "").trim() || m);
+
+  /* two prompts: product (ideation) + code (for AI coding tools) */
+  E.split = (A, S) => {
+    const C = E.candidates(A, S);
+    const name = E.frag(A.appName) || "the app";
+    const pick = ids => ids.filter(id => C[id]).map(id => [id, (KB.sections.find(x => x[0] === id) || [id, id])[1], C[id]]);
+    const block = list => list.map(([id, l, arr]) => `${l}: ${arr.join(" ")}`).join("\n\n");
+    const product = `You are an experienced product manager for mobile apps. Help me refine this Android PWA idea called ${name}. Give me 3 improvements, the biggest risks, and a small MVP scope I can build first.\n\n` +
+      block(pick(["problem", "users", "what", "smart", "wow", "retention", "online", "difficulty"])) + "\n\nAnswer with short headings and bullet points.";
+    const files = "index.html, css/styles.css, js/app.js, js/data.js, manifest.json, sw.js, icons/icon-192.png, icons/icon-512.png, icons/maskable-512.png";
+    const code = `You are a senior front-end developer. Write the complete code for the Android PWA ${name}, using plain HTML, CSS and JavaScript.\n\nFile structure: ${files}.\n\n` +
+      block(pick(["screens", "count", "rules", "settings", "icons", "output", "steps"])) +
+      `\n\nData: store everything in localStorage under one key, and define the data model as a JSON example first. Return every file in full, in its own code block.`;
+    return { product, code };
+  };
+
+  /* manifest.json + icon checklist */
+  const HEX = { utility: "#5b7189", tracker: "#5f7f6d", game: "#5b3f8c", learning: "#c7772f", directory: "#2f8a87", planner: "#4b5aa8", business: "#2d4a7a", wellbeing: "#8a7fb5" };
+  E.manifest = A => {
+    const archId = A.archetype || E.guessArchetype(A.idea);
+    const name = (E.frag(A.appName) || "My App").slice(0, 45);
+    let short = name.split(" ").reduce((acc, w) => (acc + " " + w).trim().length <= 12 ? (acc + " " + w).trim() : acc, "") || name.slice(0, 12);
+    const color = HEX[archId] || "#5f7f6d";
+    const portrait = (A.rules || []).includes("Portrait only");
+    const sc = (A.screens || []).filter(x => !/^(home|today|start|settings|about)$/i.test(x)).slice(0, 3);
+    const m = {
+      name, short_name: short, description: (E.frag(A.idea) || name).slice(0, 130), id: "./", start_url: "./", scope: "./",
+      display: "standalone", orientation: portrait ? "portrait" : "any", background_color: "#ffffff", theme_color: color, lang: "en",
+      categories: ({ game: ["games"], learning: ["education"], business: ["business", "productivity"], wellbeing: ["health", "lifestyle"], tracker: ["productivity", "lifestyle"], planner: ["productivity"], directory: ["lifestyle"], utility: ["utilities"] })[archId] || ["utilities"],
+      icons: [{ src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" }, { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }],
+      shortcuts: sc.map(x => ({ name: x, url: "./?screen=" + encodeURIComponent(x.toLowerCase().replace(/\s+/g, "-")) }))
+    };
+    const checklist = [
+      "icons/icon-192.png – 192 × 192 px launcher icon (PNG)",
+      "icons/icon-512.png – 512 × 512 px icon (PNG), also used for the Google Play store icon",
+      "icons/maskable-512.png – 512 × 512 px with the design inside the central 80% (safe zone), full-bleed background",
+      "Google Play feature graphic – 1024 × 500 px (JPG or PNG, no transparency)",
+      "At least 2 phone screenshots – 1080 × 1920 px recommended",
+      `Theme color ${color} matches the top bar; background color #ffffff matches the splash screen`,
+      ".well-known/assetlinks.json with your package name and SHA-256 fingerprint (plus an empty .nojekyll file on GitHub Pages)"
+    ];
+    return { json: JSON.stringify(m, null, 2), checklist, color, short };
+  };
+
+  /* Google Play / TWA readiness */
+  E.audit = A => {
+    const txt = [A.idea, A.wow, ...(A.online || []), ...(A.rules || []), ...(A.screens || []), ...(A.appSettings || [])].join(" ").replace(/\b(no|without|never)\s+(an?\s+)?(ads|account|accounts|sign-?ups?|sign-?in|login)\b/gi, "").replace(/\bNo account required\b|\bNo ads\b/gi, "");
+    const found = KB.audit.filter(x => x.re.test(txt)).map(x => ({ lvl: x.lvl, t: x.t }));
+    const req = [
+      { lvl: "todo", t: "Host the app on HTTPS (GitHub Pages works) and pass the PWA install check in Chrome." },
+      { lvl: "todo", t: "Build the Android App Bundle (AAB) with PWABuilder, and keep the signing key safe." },
+      { lvl: "todo", t: "Publish .well-known/assetlinks.json so the address bar is hidden." },
+      { lvl: "todo", t: "Privacy policy URL, Data safety form, content rating and target audience in Play Console." },
+      { lvl: "todo", t: "512 × 512 px icon, 1024 × 500 px feature graphic and at least 2 screenshots." }
+    ];
+    const bad = found.filter(x => x.lvl === "bad").length, warn = found.filter(x => x.lvl === "warn").length;
+    const verdict = bad ? "Needs native Android code for some features" : warn ? "Fits a TWA – check the warnings" : "Fits a Trusted Web Activity well";
+    return { verdict, bad, warn, items: found, req };
+  };
+
+  /* offline simulator */
+  E.offline = A => {
+    const online = (A.online || []).filter(x => x !== "None – fully offline");
+    const heavy = online.some(o => /cloud sync|user accounts|community/i.test(o));
+    const live = online.some(o => /live data|ai assistant/i.test(o));
+    return (A.screens || []).map(n => {
+      const l = n.toLowerCase();
+      if (KB.netScreens.needs.some(k => l.includes(k))) return { n, st: "needs", why: "Needs a connection; show a friendly 'You are offline' message and the last saved data." };
+      if (heavy && /feed|profile|account|group|share/.test(l)) return { n, st: "needs", why: "Uses online accounts or sync." };
+      if (KB.netScreens.partly.some(k => l.includes(k)) || (live && /home|today|dashboard|search/.test(l))) return { n, st: "partly", why: "Works offline with cached data; fresh data loads when online." };
+      return { n, st: "ok", why: "Works fully offline from the service-worker cache and local storage." };
+    });
+  };
+
+  /* screen flow map */
+  E.flow = A => {
+    const sc = uniq(A.screens || []); if (!sc.length) return { nodes: [], edges: [], notes: [] };
+    const hub = sc[0]; const edges = []; const low = x => x.toLowerCase();
+    const stem = w => w.replace(/(ies)$/, "y").replace(/s$/, "");
+    const words = x => low(x).replace(/\b(add|new|edit|detail|details|my|the|view|screen)\b/g, " ").split(/\s+/).filter(w => w.length > 2).map(stem);
+    const gameFlow = { start: ["game", "high scores", "settings"], game: ["pause", "game over"], pause: ["game", "settings"], "game over": ["game", "high scores"] };
+    sc.forEach((n, i) => {
+      if (i === 0) return;
+      const l = low(n);
+      if (/^(settings|about|help|profile)$/.test(l)) { edges.push([hub, n]); return; }
+      const gf = Object.keys(gameFlow).find(k => gameFlow[k].includes(l) && sc.some(x => low(x) === k) && k !== l);
+      if (gf) { edges.push([sc.find(x => low(x) === gf), n]); return; }
+      if (/\b(detail|details|add|new|edit|study|session|active)\b/.test(l)) {
+        const w = words(n); const parent = sc.find(x => x !== n && !/\b(detail|add|new|edit)\b/.test(low(x)) && words(x).some(y => w.includes(y)));
+        if (parent) { edges.push([parent, n]); return; }
+      }
+      edges.push([hub, n]);
+    });
+    const out = {}; sc.forEach(n => out[n] = edges.filter(e => e[0] === n).length);
+    const notes = [];
+    if (!sc.some(x => /settings/i.test(x))) notes.push("There is no Settings screen. Most Google Play apps need one (theme, reset, about).");
+    const deep = sc.filter(n => { let d = 0, c = n; while (c !== hub && d < 9) { const e = edges.find(x => x[1] === c); if (!e) break; c = e[0]; d++; } return d >= 3; });
+    if (deep.length) notes.push(`${E.joinList(deep)} ${deep.length > 1 ? "are" : "is"} 3 or more taps from ${hub}. Consider a shortcut.`);
+    const leaves = sc.filter(n => n !== hub && !out[n] && /game over|result|results|settle up/i.test(n));
+    leaves.forEach(n => notes.push(`${n} should have a clear next step (for example 'Play again' or 'Back to ${hub}'), so it is not a dead end.`));
+    if (sc.length > 9) notes.push(`${sc.length} screens is a lot for a first version. Consider merging some.`);
+    if (!notes.length) notes.push("No dead ends found. Every screen can be reached from " + hub + " and the Back button returns.");
+    return { nodes: sc, edges, notes, hub };
+  };
+
+  /* token estimates per AI (rough) */
+  E.tokens = text => {
+    const c = String(text).length, w = String(text).split(/\s+/).filter(Boolean).length;
+    return [["ChatGPT", Math.round(c / 4.0), 128000], ["Claude", Math.round(c / 3.6), 200000], ["Gemini", Math.round(c / 4.2), 1000000], ["Local LLM (Ollama)", Math.round(c / 3.8), 8192]].map(([m, t, ctx]) => ({ m, t, ctx, pct: Math.min(100, t / ctx * 100), w }));
+  };
+
+  /* clarifying questions when answers are vague */
+  const GENERIC_USERS = /^(everyone|anyone|all|people|users|all people|everybody)$/i;
+  E.clarify = A => {
+    const q = [];
+    if ((A.idea || "").trim().length < 50) q.push({ id: "first", field: "idea", q: "What does the user do first after opening the app? Finish the sentence: 'First, the user…'", ph: "adds a card with a photo and its year" });
+    if (!(A.users || "").trim() || GENERIC_USERS.test((A.users || "").trim()) || (A.users || "").split(/\s+/).length < 3) q.push({ id: "who", field: "users", q: "Who exactly will use it most? Describe their age, job or situation.", ph: "for example: office workers aged 25–40" });
+    if ((A.problem || "").trim().length < 25) q.push({ id: "today", field: "problem", q: "What do they do today instead, and what is annoying about it?", ph: "for example: they use a paper list that gets lost" });
+    if ((A.wow || "").trim().length < 12) q.push({ id: "wow", field: "wow", q: "What would make someone say 'wow' and show the app to a friend?", ph: "for example: the plant face smiles after watering" });
+    if ((A.screens || []).length < 3) q.push({ id: "screens", field: "screens", q: "Which screens do you picture? Separate them with commas.", ph: "Home, Add item, History, Settings" });
+    if ((A.retention || "").trim().length < 10) q.push({ id: "back", field: "retention", q: "What would make them open the app again tomorrow?", ph: "for example: they get a reminder at 8 am" });
+    if (!(A.online || []).length) q.push({ id: "net", field: "online", q: "Does the app need internet for anything? (yes / no, and what for)", ph: "no – everything offline" });
+    return q.slice(0, 5);
+  };
+  E.fold = (A, item, ans) => {
+    ans = E.frag(ans); if (!ans) return;
+    const f = item.field;
+    if (item.id === "first") A.idea = E.frag(A.idea) + "; first, the user " + lcFirst(ans.replace(/^(the user|they|users?|you)\s+/i, ""));
+    else if (item.id === "who") A.users = A.users && !GENERIC_USERS.test(A.users.trim()) ? ans + ", especially " + lcFirst(E.frag(A.users)) : ans;
+    else if (item.id === "today") A.problem = (E.frag(A.problem) ? E.frag(A.problem) + "; " : "") + "today " + lcFirst(ans.replace(/^today,?\s*/i, ""));
+    else if (item.id === "screens") A.screens = uniq([...(A.screens || []), ...ans.split(/[,;]/).map(x => ucFirst(x.trim()))]);
+    else if (item.id === "net") { if (/^\s*no\b/i.test(ans)) A.online = ["None – fully offline"]; else A.online = uniq([...(A.online || []), ans]); }
+    else A[f] = ans;
+  };
 
   window.Engine = E;
 })();
