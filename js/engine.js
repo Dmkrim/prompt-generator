@@ -46,6 +46,67 @@
     };
   };
 
+  /* ---------- full-sentence suggestions for every step ---------- */
+  E.topic = A => {
+    const pats = E.detect([A.idea, A.problem].join(" "));
+    for (const p of pats) { const t = KB.topic[p.k[0]]; if (t) return t; }
+    const arch = A.archetype || E.guessArchetype(A.idea);
+    return KB.archTopic[arch] || "this task";
+  };
+  E.sentences = A => {
+    const archId = A.archetype || E.guessArchetype(A.idea);
+    const arch = E.archetype(archId) || KB.archetypes[0];
+    const t = E.topic(A);
+    const pats = E.detect([A.idea, A.problem, A.wow].join(" "));
+    const biz = archId === "business";
+    const idea = uniq([...(KB.archIdeas[archId] || []), ...KB.surprise.filter(x => E.guessArchetype(x) === archId)]).slice(0, 5);
+    const users = uniq([
+      `busy adults who want to handle ${t} in under a minute a day`,
+      `beginners who have never used an app for ${t} and need simple, clear steps`,
+      `people who tried other apps for ${t} but gave up because they were too complicated`,
+      biz ? `small online sellers and makers who deal with ${t} every week` : `parents who want to manage ${t} for the whole family from one phone`,
+      arch.users
+    ]);
+    const problem = uniq([
+      `they forget about ${t} because nothing reminds them at the right moment`,
+      `most apps for ${t} are full of ads, sign-ups and settings they never use`,
+      `keeping track of ${t} in notes or spreadsheets is slow and messy on a phone`,
+      `they can't see their progress with ${t}, so they lose motivation and stop`,
+      arch.problem
+    ]);
+    const wow = uniq([
+      ...pats.slice(0, 2).map(p => p.w),
+      `a smart daily suggestion for ${t}, based on what the user did before`,
+      `a one-tap summary card for ${t} that can be shared to WhatsApp`,
+      `results that update instantly while typing, with a smooth animation`,
+      arch.wow
+    ]).slice(0, 6);
+    const retention = uniq([
+      `they get a gentle reminder about ${t} at the time they choose`,
+      `they don't want to break the streak they see on the home screen`,
+      `their progress with ${t} is visible every time they open the app`,
+      `the app shows a fresh tip about ${t} every day`,
+      `their saved work is always one tap away when they need it again`
+    ]);
+    return { idea, users, problem, wow, retention, topic: t };
+  };
+
+  /* ---------- icon suggestions ---------- */
+  E.icons = A => {
+    const archId = A.archetype || E.guessArchetype(A.idea);
+    const txt = " " + [A.appName, A.idea, A.problem].join(" ").toLowerCase() + " ";
+    const hits = KB.iconBank.map(b => ({ b, n: b.k.filter(k => txt.includes(k)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).map(x => x.b);
+    const color = KB.archColor[archId] || "sage green";
+    const concepts = uniq([...hits.slice(0, 2).map(h => h.launch), KB.archIcon[archId]]);
+    const launcher = uniq([
+      `${concepts[0]}, drawn as one bold, flat white shape on a ${color} background`,
+      `${concepts[1] || concepts[0]}, in a soft 3D glossy style with a gentle shadow on a light background`,
+      `${concepts[2] || concepts[0]}, as a minimal line icon in ${color} on a white background`
+    ]);
+    const syms = uniq([...(A.screens || []).map(s => KB.screenSym[String(s).toLowerCase()]), ...hits.slice(0, 4).map(h => h.sym), "settings", "share", "help"]).slice(0, 14);
+    return { launcher, symbols: syms.map(sym => ({ sym, e: KB.symEmoji[sym] || (KB.iconBank.find(b => b.sym === sym) || {}).e || "◻️" })) };
+  };
+
   /* ---------- difficulty ---------- */
   E.difficulty = A => {
     const all = [A.idea, ...(A.online || []), A.wow, ...(A.rules || [])].join(" ").toLowerCase();
@@ -232,6 +293,13 @@
     C.output = ["Any important result or generated text is shown in a clean, readable box with a large one-tap Copy button.",
       "After copying, the button changes to a check mark with the word Copied for two seconds.",
       "A Share button opens the Android share sheet."];
+    const ic = E.icons(A);
+    const icSyms = (A.icons && A.icons.length ? A.icons : ic.symbols.map(x => x.sym));
+    C.icons = [`The launcher icon is ${lc(E.frag(A.icon) || ic.launcher[0])}.`,
+      `Inside the app, use Material Symbols Rounded icons: ${E.joinList(icSyms)}.`,
+      "Provide the launcher icon as 512 × 512 px and 192 × 192 px PNG files, plus a maskable version with the design inside the central 80% safe zone.",
+      "Every icon button also has a short text label or an accessible name.",
+      "Use one icon style and one stroke weight across the whole app."];
     C.settings = [`Settings include ${E.joinList(setts.map(lc))}.`,
       "Every setting has a safe default and is saved on the phone immediately.",
       "A Reset button restores the defaults after a confirmation."];
@@ -332,7 +400,7 @@
   E.summary = A => [
     ["App type", (E.archetype(A.archetype) || {}).label || "Auto"], ["App name", A.appName], ["Idea", A.idea], ["For whom", A.users], ["Problem", A.problem],
     ["Wow feature", A.wow], ["Comes back because", A.retention], ["Screens", (A.screens || []).join(", ")], ["Online extras", (A.online || []).join(", ")],
-    ["Hard rules", (A.rules || []).join(", ")], ["App settings", (A.appSettings || []).join(", ")], ["Sentences", A.sentences]
+    ["Hard rules", (A.rules || []).join(", ")], ["App settings", (A.appSettings || []).join(", ")], ["App icon", A.icon], ["In-app icons", (A.icons || []).join(", ")], ["Sentences", A.sentences]
   ].filter(r => r[1]);
 
   /* ---------- name variants ---------- */
