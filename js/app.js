@@ -3,8 +3,8 @@
    ========================================================= */
 (function () {
   "use strict";
-  const VERSION = "1.4.0", BUILD = "2026-12-19";
-  const CHANGELOG = ["V1.4: smarter on-topic suggestions (10 per step) and Gemini suggestions, clarifying questions, fill-in slots", "Build tools: manifest generator, Google Play check, offline simulator, screen flow map, snippet mixer, token estimate", "Product + code prompt split, folders & tags, icon picker, share as link or QR code", "V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
+  const VERSION = "1.5.0", BUILD = "2026-12-19";
+  const CHANGELOG = ["V1.5: prompt lines now always fit the app type; own-icon question; flexible screen count; copy & share by app type", "New steps: Content, Audience & Play, Look & behavior, Release – with HiProgress, Google Play, PWABuilder and Testing blocks", "V1.4: smarter on-topic suggestions (10 per step) and Gemini suggestions, clarifying questions, fill-in slots", "Build tools: manifest generator, Google Play check, offline simulator, screen flow map, snippet mixer, token estimate", "Product + code prompt split, folders & tags, icon picker, share as link or QR code", "V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
   const PLAY = { productpath: "https://play.google.com/store/apps/details?id=com.hiprogress.productpath", warfare: "https://play.google.com/store/apps/details?id=com.hiprogress.promotionwarfare" };
   const $ = s => document.querySelector(s);
   const esc = Engine.esc;
@@ -28,12 +28,15 @@
     theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", progress: "bar", focusLock: false,
     sentences: 22, model: "universal", format: "auto", tone: "standard", framework: "spec", roleLine: true, selfCheck: true, sections: {},
     onlineGrammar: true, autoApply: false, pwa: { platform: "android", cache: "cache", touch: "48", orientation: "portrait" },
-    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", slots: false, snippets: [], preserve: "", customTpl: "", budget: {}, geminiKey: "", geminiModel: "gemini-2.5-flash"
+    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", slots: false, snippets: [], preserve: "", customTpl: "", budget: {}, pub: Object.assign({}, KB.pubDefault), geminiKey: "", geminiModel: "gemini-2.5-flash"
   };
   const merge = (d, s) => { const o = JSON.parse(JSON.stringify(d)); Object.keys(s || {}).forEach(k => { if (s[k] && typeof s[k] === "object" && !Array.isArray(s[k]) && o[k] && typeof o[k] === "object") o[k] = Object.assign(o[k], s[k]); else o[k] = s[k]; }); return o; };
   let S = merge(DEF, LS.get("pg.settings", {}));
-  const newAnswers = () => ({ archetype: "", appName: "", idea: "", users: "", problem: "", wow: "", retention: "", screens: [], online: [], rules: ["Offline-first", "No account required", "No ads", "Touch targets at least 48 × 48 px", "Body text at least 16 px"], appSettings: [], icon: "", icons: [], sentences: S.sentences, research: "" });
+  const liveAppNames = () => String((S.pub || KB.pubDefault).apps || "").split("\n").map(l => l.split("|")[0].trim()).filter(Boolean);
+  const newProject = () => ({ ownIcon: false, iconDesc: "", items: "", levels: "", perLevel: "", source: "ai", age: "13", category: "", catReason: "", launcher: "", theme: "both", bg: "", icons3d: true, animIcon: false, anim: "switch", back: "inside", offline: "yes", repo: "", pkg: "", blocks: { hp: true, play: true, pwab: true, test: true }, links: liveAppNames() });
+  const newAnswers = () => ({ project: newProject(), archetype: "", appName: "", idea: "", users: "", problem: "", wow: "", retention: "", screens: [], online: [], rules: ["Offline-first", "No account required", "No ads", "Touch targets at least 48 × 48 px", "Body text at least 16 px"], appSettings: [], icon: "", icons: [], sentences: S.sentences, research: "" });
   let D = LS.get("pg.draft", null) || { a: newAnswers(), step: 0, cleaned: false, hid: null };
+  if (!D.a.project) D.a.project = newProject();
   let H = LS.get("pg.history", []);
   let BANK = LS.get("pg.bank", []);
   let NAME = LS.get("pg.name", { name: "", cards: [] });
@@ -253,6 +256,10 @@
     { id: "online", label: "Online", q: "Any online extras?", hint: "Pick 'None – fully offline' for the simplest build.", type: "multi", field: "online", options: () => KB.onlineChips },
     { id: "rules", label: "Hard rules", q: "Which hard rules must the AI follow?", hint: "Strict rules the future app must never break.", type: "multi", field: "rules", options: () => KB.ruleChips },
     { id: "settings", label: "App settings", q: "Which settings should your app have?", hint: "These go into the 'Settings' section of your prompt.", type: "multi", field: "appSettings", options: s => [...new Set([...s.settings, ...KB.settingsChips])] },
+    { id: "content", label: "Content", q: "How much content will the app have?", hint: "Words, questions, items or levels – leave empty if it does not apply. The app warns if levels need more items than you have.", type: "content" },
+    { id: "audience", label: "Audience & Play", q: "Who is it for on Google Play?", hint: "Age group, final names and the Google Play category.", type: "audience" },
+    { id: "look", label: "Look & behavior", q: "How should it look and behave?", hint: "Theme, icons, animations, the phone Back button and offline use.", type: "look" },
+    { id: "release", label: "Release", q: "Where will you publish it?", hint: "Hosting, package ID and the ready-made blocks added to the end of your prompt.", type: "release" },
     { id: "icon", label: "Icon", q: "Which icons fit your app?", hint: "Pick a launcher icon idea and the small icons used inside the app. They go into the 'App icon & icons' section.", type: "icon" },
     { id: "length", label: "Length", q: "How many sentences should the prompt have?", hint: "Each switched-on section gets at least one sentence. The bars show how the sentences are shared.", type: "length" },
     { id: "target", label: "AI & style", q: "Which AI will use the prompt?", hint: "The prompt format adapts to the AI you choose.", type: "target" }
@@ -264,7 +271,12 @@
     if (st.type === "list" || st.type === "multi") return (A[st.field] || []).length ? (A[st.field] || []).length + " chosen" : "";
     if (st.type === "length") return A.sentences + " sentences";
     if (st.type === "target") return (KB.models.find(m => m.id === S.model) || {}).label || "";
-    if (st.type === "icon") return A.icon ? "chosen" : "";
+    if (st.type === "icon") return (A.project || {}).ownIcon ? "my own" : A.icon ? "chosen" : "";
+    const P = A.project || {};
+    if (st.type === "content") return P.items ? P.items + " items" : "";
+    if (st.type === "audience") return P.age ? (KB.ages.find(x => x[0] === P.age) || [0, ""])[1].split(" ")[0] : "";
+    if (st.type === "look") return P.theme ? P.theme : "";
+    if (st.type === "release") return P.repo || "";
     return "";
   };
   VIEWS.wizard = p => {
@@ -274,7 +286,7 @@
     let prefilled = false;
     if (st.type === "text" && st.sen && !(A[st.field] || "").trim()) { const first = SEN[st.sen][0]; if (first) { A[st.field] = first; prefilled = true; saveD(); } }
     const ICS = st.type === "icon" ? Engine.icons(A) : null;
-    if (ICS && !A.icon) { A.icon = ICS.launcher[0]; prefilled = true; saveD(); }
+    if (ICS && !A.icon && !(A.project || {}).ownIcon) { A.icon = ICS.launcher[0]; prefilled = true; saveD(); }
     if (ICS && !(A.icons || []).length) { A.icons = ICS.symbols.slice(0, 10).map(x => x.sym); saveD(); }
     if (st.id === "online" && !A.online.length && sug.online.length) { A.online = sug.online.slice(0, 2); saveD(); }
     if (st.id === "settings" && !A.appSettings.length) { A.appSettings = sug.settings.slice(0, 6); saveD(); }
@@ -318,13 +330,51 @@
         ${Engine.enabledSections(S).map(([id, l]) => `<div class="brow"><span>${esc(l)}</span><input type="range" min="0.5" max="4" step="0.5" data-weight="${id}" value="${(S.budget || {})[id] || ({ screens: 3, steps: 3, rules: 2.5 }[id] || 1)}"><span class="num" id="w-${id}">${(S.budget || {})[id] || ({ screens: 3, steps: 3, rules: 2.5 }[id] || 1)}</span></div>`).join("")}
         <div class="btn-row"><button class="btn small" data-act="resetWeights">Reset weights</button></div></details>`;
     } else if (st.type === "icon") {
-      body += `<div class="small muted">Launcher icon ideas – tap to use, or write your own:</div>
+      const own = !!A.project.ownIcon;
+      body += `<label class="lbl">Do you already have an app icon?</label><div class="seg"><button class="${own ? "on" : ""}" data-act="setP" data-k="ownIcon" data-v="1">Yes – I will attach it</button><button class="${!own ? "on" : ""}" data-act="setP" data-k="ownIcon" data-v="0">No – describe it for me</button></div>`;
+      if (own) body += `<p class="small muted" style="margin-top:10px">The prompt will say "Use the attached app icon" and will not invent a design. Remember to attach your icon file when you paste the prompt.</p><label class="lbl" for="p-iconDesc">What does it show? (optional)</label><input id="p-iconDesc" type="text" data-pfield="iconDesc" value="${attr(A.project.iconDesc)}" placeholder="silver coin with a gold briefcase and the word BINGO">`;
+      else body += `<div class="small muted" style="margin-top:10px">Launcher icon ideas – tap to use, or write your own:</div>
         <div class="sugs">${ICS.launcher.map((c, k) => `<button class="sug ${A.icon === c ? "on" : ""}" data-act="setField" data-field="icon" data-val="${attr(c)}">${ic(["palette", "art", "magic"][k] || "palette", "sm")}<span>${esc(ucf(c))}.</span></button>`).join("")}</div>
-        <textarea id="f-icon" data-field="icon" style="min-height:80px">${esc(A.icon || "")}</textarea>
+        <textarea id="f-icon" data-field="icon" style="min-height:80px">${esc(A.icon || "")}</textarea>`;
+      body += `
         <div class="small muted" style="margin-top:12px">Icons inside the app (Material Symbols names, free from Google Fonts):</div>
         <div class="chips">${[...new Set([...(A.icons || []), ...ICS.symbols.map(x => x.sym)])].map(sym => { const on = (A.icons || []).includes(sym); const e = KB.symEmoji[sym] || (KB.iconBank.find(b => b.sym === sym) || {}).e || "◻️"; return `<button class="chip ${on ? "on" : ""}" data-act="toggleIcon" data-val="${attr(sym)}" aria-pressed="${on}">${e} ${esc(sym)}</button>`; }).join("")}</div>
         <details class="adv"><summary>Browse the icon bank (${KB.iconBank.length} icons)</summary><div class="chips">${KB.iconBank.map(b => { const on = (A.icons || []).includes(b.sym); return `<button class="chip ${on ? "on" : ""}" data-act="toggleIcon" data-val="${attr(b.sym)}" title="${attr(b.launch)}">${b.e} ${esc(b.sym)}</button>`; }).join("")}</div>
         <p class="small muted">Tap an icon to add it to your app. Hover or long-press to see its launcher icon idea.</p></details>`;
+    } else if (st.type === "content") {
+      const P = A.project;
+      body += `<div class="grid3"><div><label class="lbl" for="p-items">Items in the bank</label><input id="p-items" type="number" inputmode="numeric" min="0" data-pfield="items" value="${attr(P.items)}" placeholder="650"></div>
+        <div><label class="lbl" for="p-levels">Levels</label><input id="p-levels" type="number" inputmode="numeric" min="0" data-pfield="levels" value="${attr(P.levels)}" placeholder="100"></div>
+        <div><label class="lbl" for="p-per">Items per level</label><input id="p-per" type="number" inputmode="numeric" min="0" data-pfield="perLevel" value="${attr(P.perLevel)}" placeholder="9"></div></div>
+        <div id="cc-warn">${ccWarn()}</div>
+        <label class="lbl">Where does the content come from?</label>
+        <div class="opts">${[["ai", "Written by the AI", "The AI that builds the app writes the words, questions or items."], ["file", "Supplied by me in a file", "You will give a list (text, CSV or JSON); the app loads it from data.json."], ["web", "Loaded from a website", "The app downloads the content and keeps a copy for offline use."]].map(([v, l, d]) => `<button class="opt ${P.source === v ? "on" : ""}" data-act="setP" data-k="source" data-v="${v}"><span class="box"></span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
+    } else if (st.type === "audience") {
+      const P = A.project; const sc = Engine.suggestCategory(A); const cat = P.category || sc.cat;
+      body += `<label class="lbl">Age group</label><div class="opts">${KB.ages.map(([v, l]) => `<button class="opt ${P.age === v ? "on" : ""}" data-act="setP" data-k="age" data-v="${v}"><span class="box"></span><span><b>${esc(l)}</b>${v === "kids" ? `<small>Brings Google Play Families policy rules (no ads to children, careful data handling).</small>` : v === "13" ? `<small>Recommended for most apps; avoid adult products in the product strip.</small>` : ""}</span></button>`).join("")}</div>
+        <label class="lbl" for="f-name2">Final app name (Google Play, max 30)</label><input id="f-name2" type="text" data-field="appName" value="${attr(A.appName)}" maxlength="60"><div class="counter ${A.appName.length > 30 ? "bad" : ""}" id="name-count2">${A.appName.length} / 30</div>
+        <label class="lbl" for="p-launch">Launcher name under the icon (12–14 max)</label><div class="row"><input id="p-launch" class="grow" type="text" data-pfield="launcher" value="${attr(P.launcher)}" maxlength="30" placeholder="${attr(launcherGuess())}"><button class="btn small" data-act="launchSuggest">Suggest</button></div><div class="counter ${P.launcher.length > 14 ? "bad" : ""}" id="launch-count">${P.launcher.length} / 14</div>
+        <label class="lbl" for="p-cat">Google Play category</label><select id="p-cat" data-pselect="category">${Object.entries(KB.playCats).map(([g, arr]) => `<optgroup label="${g}">${arr.map(c => { const v = g + " · " + c; return `<option value="${attr(v)}" ${cat === v ? "selected" : ""}>${esc(g + " – " + c)}${v === sc.cat ? " (suggested)" : ""}</option>`; }).join("")}</optgroup>`).join("")}</select>
+        <label class="lbl" for="p-catr">Why this category</label><textarea id="p-catr" data-pfield="catReason" style="min-height:70px" placeholder="${attr(KB.catReason[cat] || sc.reason)}">${esc(P.catReason)}</textarea>`;
+    } else if (st.type === "look") {
+      const P = A.project; const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(P[k]) === v ? "on" : ""}" data-act="setP" data-k="${k}" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
+      body += `<label class="lbl">Theme</label>${seg("theme", [["light", "Light"], ["dark", "Dark"], ["both", "Both"]])}
+        <label class="lbl" for="p-bg">Background style (optional)</label><input id="p-bg" type="text" data-pfield="bg" value="${attr(P.bg)}" placeholder="silver with a moving shine every 5 seconds">
+        <label class="lbl">Icons</label>${seg("icons3d", [["true", "3D icons"], ["false", "Flat icons"]])}
+        <label class="lbl">Animated app icon on the main screen</label>${seg("animIcon", [["true", "Yes"], ["false", "No"]])}
+        <label class="lbl">Animations</label>${seg("anim", [["always", "Always on"], ["switch", "With an on/off switch"]])}
+        <label class="lbl">Phone Back button</label>${seg("back", [["inside", "Go back inside the app"], ["ask", "Also ask before leaving a game"]])}
+        <label class="lbl">Must it work without internet?</label>${seg("offline", [["yes", "Yes, fully"], ["partly", "Partly"], ["no", "No"]])}`;
+    } else if (st.type === "release") {
+      const P = A.project; const pub = Object.assign({}, KB.pubDefault, S.pub || {}); const repo = Engine.slug(P.repo || A.appName); const pkg = P.pkg || (pub.pkg + "." + repo.replace(/-/g, ""));
+      body += `<label class="lbl" for="p-repo">GitHub repository name</label><input id="p-repo" type="text" data-pfield="repo" value="${attr(P.repo)}" placeholder="${attr(repo)}"><p class="small muted" id="repo-prev">Address: https://${esc(pub.repoBase)}/${esc(repo)}/</p>
+        <label class="lbl" for="p-pkg">Package ID</label><input id="p-pkg" type="text" data-pfield="pkg" value="${attr(P.pkg)}" placeholder="${attr(pkg)}">
+        <p class="small muted">The prompt reminds you to add its fingerprint to the shared assetlinks.json without removing your other apps.</p>
+        <label class="lbl">Ready-made blocks added to the end of the prompt</label>
+        <div class="opts">${[["hp", pub.brand + " block", "Logo link to " + pub.products + " and a product strip on every screen (products that fit the audience)."], ["play", "Google Play release", "Privacy policy (" + pub.email + "), store listing, 512 icon, 1024×500 graphic, 7 screenshots, rating & data safety answers."], ["pwab", "PWABuilder package", "Package ID, names, version, portrait, 'Enable site settings shortcut', notification delegation."], ["test", "Testing", "Ask for a test table: Test 1, Test 2, Test 3…"]].map(([k, l, d]) => { const on = P.blocks[k] !== false; return `<button class="opt ${on ? "on" : ""}" data-act="toggleBlock" data-k="${k}"><span class="box"></span><span><b>${esc(l)}</b><small>${esc(d)}</small></span></button>`; }).join("")}</div>
+        <label class="lbl">Links to my other apps (only apps live on Google Play)</label>
+        <div class="opts">${liveAppNames().map(n => { const on = (P.links || []).includes(n); return `<button class="opt ${on ? "on" : ""}" data-act="toggleLink" data-n="${attr(n)}"><span class="box"></span><span><b>${esc(n)}</b></span></button>`; }).join("") || `<p class="small muted">Add your live apps in Settings → Publisher details.</p>`}</div>
+        ${Engine.hasPromo(A) ? `<div class="note">Because of the product strip, the prompt adds: "Play Console: answer YES to Contains ads (house ads)".</div>` : ""}`;
     } else if (st.type === "target") {
       body += `<div class="chips">${KB.models.map(m => `<button class="chip ${S.model === m.id ? "on" : ""}" data-act="setSetting" data-key="model" data-val="${m.id}">${esc(m.label)}</button>`).join("")}</div>
         <label class="lbl" for="t-fmt">Output format</label><select id="t-fmt" data-set="format">${KB.formats.map(([v, l]) => `<option value="${v}" ${S.format === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
@@ -351,6 +401,8 @@
     const pats = Engine.detect(t), arch = Engine.archetype(D.a.archetype) || Engine.archetype(Engine.guessArchetype(t));
     el.innerHTML = `${ic("brain")} Detected: <b>${esc(arch.label)}</b>${pats.length ? " · features: " + pats.slice(0, 3).map(p => esc(p.k[0])).join(", ") : ""}. Smart suggestions are ready in the next steps.`;
   }
+  function ccWarn() { const m = Engine.contentCheck(D.a.project || {}); return m ? `<div class="card conflict">${ic("warning")} ${esc(m)}</div>` : ""; }
+  function launcherGuess() { return Engine.launcherGuess(D.a.appName) || "Short name"; }
   function updateNameCount() { const el = $("#name-count"); if (!el) return; const n = (D.a.appName || "").length; el.textContent = n + " / 30"; el.classList.toggle("bad", n > 30); }
   function drawBudget() {
     const el = $("#budget"); if (!el) return;
@@ -371,6 +423,7 @@
       <div class="card"><div class="score">${ring(sc.score)}<div><b>Prompt quality</b><p class="small muted" style="margin:0">${sc.score >= 85 ? "Excellent – ready to build." : sc.score >= 65 ? "Good. A few improvements below." : "Add more detail for a better prompt."}</p></div></div>
         ${sc.tips.length ? `<ul class="tips">${sc.tips.slice(0, 4).map(t => `<li>${esc(t.tip)} <span class="muted">(+${t.pts})</span></li>`).join("")}</ul>` : ""}</div>
       ${clarifyCard()}
+      ${(() => { const need = Engine.neededScreens(A); return need.length ? `<div class="card"><h3 style="margin:0 0 4px">${ic("phone")} Screens your features need</h3><p class="small muted">The number of screens is not fixed – add these if a feature needs them.</p><div class="opts">${need.map(x => `<button class="opt" data-act="addScreenRev" data-val="${attr(x.s)}"><span class="box">+</span><span><b>${esc(x.s)}</b><small>Because ${esc(x.why)}.</small></span></button>`).join("")}</div></div>` : ""; })()}
       ${conf.map(c => `<div class="card conflict"><div class="t">${ic("warning")} ${esc(c.msg)}</div><div class="btn-row"><button class="btn small" data-act="gostepId" data-id="${c.step}">Fix it</button></div></div>`).join("")}
       <div class="card"><div class="row"><h3 class="grow" style="margin:0">Spelling & clarity</h3><span class="privacy-badge">${REV && REV.online ? "🌐 + online grammar" : "📴 offline rules"}</span></div>
         ${!REV ? `<p class="muted"><span class="spin">◌</span> Checking your answers…</p>` : items.length ? "" : `<p class="muted">✓ No spelling or grammar problems found.</p>`}
@@ -611,6 +664,9 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
         ${sw("roleLine", "Include role line", S.roleLine, "'You are an expert…' at the top")}
         ${sw("selfCheck", "Add self-check line", S.selfCheck, "'Check every section before answering'")}
       </div>
+      <div class="card"><h3>Publisher details</h3><p class="small muted">Used in the release blocks of every prompt.</p>
+        ${[["brand", "Brand name"], ["email", "Contact email (privacy policy)"], ["repoBase", "GitHub Pages address"], ["pkg", "Package ID prefix"], ["products", "Products website"]].map(([k, l]) => `<label class="lbl">${esc(l)}</label><input type="text" data-set="pub.${k}" value="${attr((S.pub || {})[k] || KB.pubDefault[k])}">`).join("")}
+        <label class="lbl">My apps live on Google Play (one per line: Name | link)</label><textarea data-set="pub.apps" style="min-height:90px">${esc((S.pub || {}).apps || KB.pubDefault.apps)}</textarea></div>
       <div class="card"><h3>Cleanup & checks</h3>
         ${sw("onlineGrammar", "Online grammar check", S.onlineGrammar, "Uses the free LanguageTool service when online")}
         ${sw("autoApply", "Auto-apply safe fixes", S.autoApply, "Skip the Accept / Keep step")}
@@ -732,13 +788,18 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
       } catch (e) { $("#sheet-body").innerHTML = `<p>Could not create the link: ${esc(e.message)}</p>`; } },
     nativeShareLink: async el => { try { await navigator.share({ title: D.a.appName || "App idea", url: el.dataset.u }); } catch (e) { } },
     dlQR: () => { const svg = document.querySelector(".qr svg"); if (svg) download(fileSafe(D.a.appName) + "-qr.svg", svg.outerHTML, "image/svg+xml"); },
+    setP: el => { const k = el.dataset.k; let v = el.dataset.v; if (v === "true" || v === "1") v = true; else if (v === "false" || v === "0") v = false; if (k === "ownIcon") v = !!v; D.a.project[k] = v; saveD(); RES = null; vib(); rerender(); },
+    toggleBlock: el => { const b = D.a.project.blocks; b[el.dataset.k] = b[el.dataset.k] === false; saveD(); RES = null; vib(); rerender(); },
+    toggleLink: el => { const L = D.a.project.links || (D.a.project.links = []); const i = L.indexOf(el.dataset.n); if (i >= 0) L.splice(i, 1); else L.push(el.dataset.n); saveD(); RES = null; vib(); rerender(); },
+    launchSuggest: () => { D.a.project.launcher = launcherGuess(); saveD(); rerender(); },
+    addScreenRev: el => { if (!D.a.screens.includes(el.dataset.val)) D.a.screens.push(el.dataset.val); saveD(); RES = null; vib(); toast(el.dataset.val + " added"); rerender(true); },
     toggleIcon: el => { const v = el.dataset.val; const arr = D.a.icons || (D.a.icons = []); const ix = arr.indexOf(v); if (ix >= 0) arr.splice(ix, 1); else arr.push(v); saveD(); vib(); rerender(); },
     addMulti: el => { const f = el.dataset.field; const v = ($("#add-multi").value || "").trim(); if (!v) return; (D.a[f] = D.a[f] || []).push(v); saveD(); rerender(); },
     setSent: el => { D.a.sentences = +el.dataset.n; saveD(); rerender(); },
     setSetting: el => { S[el.dataset.key] = el.dataset.val; saveS(); vib(); rerender(); },
     gostep: el => toStep(+el.dataset.i),
     gostepId: el => { const i = STEPS.findIndex(s => s.id === el.dataset.id); go("wizard", { step: Math.max(0, i) }); },
-    gostepLabel: el => { const map = { "App type": "start", "App name": "idea", "Idea": "idea", "For whom": "users", "Problem": "problem", "Wow feature": "wow", "Comes back because": "retention", "Screens": "screens", "Online extras": "online", "Hard rules": "rules", "App settings": "settings", "App icon": "icon", "In-app icons": "icon", "Sentences": "length" }; const i = STEPS.findIndex(s => s.id === map[el.dataset.l]); go("wizard", { step: Math.max(0, i) }); },
+    gostepLabel: el => { const map = { "App type": "start", "App name": "idea", "Idea": "idea", "For whom": "users", "Problem": "problem", "Wow feature": "wow", "Comes back because": "retention", "Screens": "screens", "Online extras": "online", "Hard rules": "rules", "App settings": "settings", "App icon": "icon", "In-app icons": "icon", "Content": "content", "Audience & Play": "audience", "Sentences": "length" }; const i = STEPS.findIndex(s => s.id === map[el.dataset.l]); go("wizard", { step: Math.max(0, i) }); },
     prevStep: () => { const prev = stack[stack.length - 2]; if (prev && prev.view === "wizard" && prev.params.step === D.step - 1) history.back(); else toStep(D.step - 1); },
     nextStep: () => {
       const st = STEPS[D.step];
@@ -874,7 +935,12 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   $("#sheet-backdrop").addEventListener("click", () => closeSheet());
   document.addEventListener("input", e => {
     const t = e.target;
-    if (t.dataset.field) { D.a[t.dataset.field] = t.value; saveD(); RES = null; if (t.dataset.field === "idea") updateDetected(); if (t.dataset.field === "appName") updateNameCount(); return; }
+    if (t.dataset.field) { D.a[t.dataset.field] = t.value; saveD(); RES = null; if (t.dataset.field === "idea") updateDetected(); if (t.dataset.field === "appName") { updateNameCount(); const c2 = $("#name-count2"); if (c2) { c2.textContent = t.value.length + " / 30"; c2.classList.toggle("bad", t.value.length > 30); } } return; }
+    if (t.dataset.pfield) { const k = t.dataset.pfield; D.a.project[k] = t.value; saveD(); RES = null;
+      if (["items", "levels", "perLevel"].includes(k)) { const w = $("#cc-warn"); if (w) w.innerHTML = ccWarn(); }
+      if (k === "launcher") { const c = $("#launch-count"); c.textContent = t.value.length + " / 14"; c.classList.toggle("bad", t.value.length > 14); }
+      if (k === "repo") { const pv = $("#repo-prev"); const pub = Object.assign({}, KB.pubDefault, S.pub || {}); if (pv) pv.textContent = "Address: https://" + pub.repoBase + "/" + Engine.slug(t.value || D.a.appName) + "/"; }
+      return; }
     if (t.id === "f-sent" || t.id === "f-sent-n") { const v = Math.max(Engine.enabledSections(S).length, Math.min(100, +t.value || 0)); D.a.sentences = v; saveD(); RES = null; const o = t.id === "f-sent" ? $("#f-sent-n") : $("#f-sent"); if (o) o.value = v; document.querySelectorAll('[data-act="setSent"]').forEach(c => c.classList.toggle("on", +c.dataset.n === v)); drawBudget(); return; }
     if (t.id === "q-len") { $("#q-len-v").textContent = t.value; return; }
     if (t.dataset.weight) { S.budget = S.budget || {}; S.budget[t.dataset.weight] = +t.value; saveS(); RES = null; const o = $("#w-" + t.dataset.weight); if (o) o.textContent = t.value; drawBudget(); return; }
@@ -885,6 +951,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.id === "q-len") { D.a.sentences = +t.value; saveD(); RES = Engine.build(D.a, S); saveToHistory(); stack[stack.length - 1].params.instant = true; rerender(); toast(RES.count + " sentences"); return; }
+    if (t.dataset.pselect) { D.a.project[t.dataset.pselect] = t.value; saveD(); RES = null; const r = $("#p-catr"); if (r) r.placeholder = KB.catReason[t.value] || ""; return; }
     if (t.dataset.actChange === "simOff") { D.simOff = t.checked; saveD(); rerender(true); return; }
     if (t.dataset.set) {
       const key = t.dataset.set; let v = t.type === "checkbox" ? t.checked : t.value;

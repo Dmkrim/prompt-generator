@@ -403,3 +403,8 @@ svg.flow { width: 100%; height: auto; display: block; margin: 8px 0; }
 .s-card .s-open { min-height: 80px; padding-top: 4px; }
 .badge.st { background: var(--surface-2); color: var(--ink-2); font-weight: 600; }
 .qr { display: flex; justify-content: center; margin: 8px 0; } .qr svg { width: 220px; height: 220px; background: #fff; border-radius: 12px; padding: 6px; }
+
+/* V1.5 */
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .grid3 .lbl { font-size: .85em; }
+.seg { flex-wrap: wrap; } .seg button { padding: 6px 8px; }
+optgroup { font-weight: 700; }
