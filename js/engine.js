@@ -183,7 +183,7 @@
 
   /* ---------- difficulty ---------- */
   E.difficulty = A => {
-    const all = [A.idea, ...(A.online || []), A.wow, ...(A.rules || [])].join(" ").toLowerCase();
+    const all = E.stripNeg([A.idea, ...(A.online || []).filter(o => !/none/i.test(o)), A.wow, ...(A.rules || []).filter(r => !/^no |data stays/i.test(r))].join(" ")).toLowerCase();
     let pts = 0; const why = [];
     if (/account|log ?in|sign ?in/.test(all)) { pts += 3; why.push("user accounts need a secure backend"); }
     if (/sync|real-?time|community|chat|multi-?user/.test(all)) { pts += 3; why.push("real-time or synced data needs a server"); }
@@ -218,6 +218,7 @@
       if (w === "i") { changes.push("i → I"); return "I"; }
       return w;
     });
+    (KB.grammar || []).forEach(([re, rep, note]) => { if (re.test(t)) { t = t.replace(re, rep); changes.push(note); } });
     t = t.replace(/\b(\w+) \1\b/gi, (m, w) => { if (/^(that|had|very|so)$/i.test(w)) return m; changes.push("repeated word '" + w + "' removed"); return w; });
     return { before, after: t, changes: uniq(changes), changed: t !== before.trim() };
   };
@@ -384,7 +385,8 @@
       "Step 6: test on a real Android phone in Chrome, offline and with large font size.",
       "Step 7: host on GitHub Pages with HTTPS and check the PWA with Lighthouse.",
       "Step 8: build the Google Play package with PWABuilder, with assetlinks.json, a 512 × 512 px icon and a maskable icon."];
-    C.output = [...(KB.shareByType[sug.arch.id] || KB.shareByType.utility), "After copying, the button changes to a check mark with the word Copied for two seconds."];
+    const endScr = screens.find(x => /result|game over|score|summary|report/i.test(x)) || "end";
+    C.output = [...(KB.shareByType[sug.arch.id] || KB.shareByType.utility).map(l => l.replace(/the Results screen/g, `the ${endScr} screen`)), "After copying, the button changes to a check mark with the word Copied for two seconds."];
     const ic = E.icons(A);
     const icSyms = (A.icons && A.icons.length ? A.icons : ic.symbols.map(x => x.sym));
     const P = A.project || {};
@@ -416,7 +418,7 @@
   E.suggestCategory = A => {
     const archId = A.archetype || E.guessArchetype([A.appName, A.idea].join(" "));
     const t = [A.appName, A.idea].join(" ").toLowerCase();
-    let c = archId === "game" ? (/\b(word|bingo|buzzword|vocab|crossword)\b/.test(t) ? "Game · Word" : /\b(trivia|quiz)\b/.test(t) ? "Game · Trivia" : /\b(puzzle|block|tetris)\b/.test(t) ? "Game · Puzzle" : /\b(learn|teach|educat)\w*/.test(t) ? "Game · Educational" : "Game · Casual")
+    let c = archId === "game" ? (/\b(tycoon|simulat\w*|manage\w*|stand|shop|business)\b/.test(t) && !/\b(bingo|word|crossword)\b/.test(t) ? "Game · Simulation" : /\b(word|bingo|buzzword|vocab|crossword)\b/.test(t) ? "Game · Word" : /\b(trivia|quiz)\b/.test(t) ? "Game · Trivia" : /\b(puzzle|block|tetris)\b/.test(t) ? "Game · Puzzle" : /\b(learn|teach|educat)\w*/.test(t) ? "Game · Educational" : "Game · Casual")
       : archId === "learning" ? "App · Education" : archId === "business" ? "App · Business" : archId === "planner" ? "App · Productivity" : archId === "wellbeing" ? "App · Health & Fitness"
       : archId === "tracker" ? (/\b(water|workout|sleep|fitness|health)\b/.test(t) ? "App · Health & Fitness" : "App · Productivity") : archId === "directory" ? "App · Lifestyle" : "App · Tools";
     return { cat: c, reason: KB.catReason[c] || "It matches what users do most in the app." };
@@ -515,7 +517,7 @@
       spec: `You are ${role}. Build the app described in this specification.`,
       rtf: `Role: you are ${role}. Task: build the app described below. Format: return complete, working files.`,
       rise: `Role: you are ${role}. Input: the app specification below. Steps: follow the build steps in order. Execution: return complete, working files.`,
-      care: `Context: you are ${role}. Action: build the app below. Result: a working, installable PWA. Example: follow the screen list exactly.`,
+      care: `Context: you are ${role}. Action: build the app below. Result: a working, installable PWA. Example: keep the screen list, and add a screen only when a feature needs it.`,
       cot: `You are ${role}. Think step by step: first plan the files and data model, then write the code.`,
       story: `You are ${role}. Build the app described by this product story and specification.`
     };

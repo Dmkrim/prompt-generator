@@ -159,8 +159,8 @@ window.HP_PRODUCTS = [
 {
 "n": "Shower & Bathroom Wall Shelf",
 "u": "https://products.hiprogress.com/shower-bathroom-wall-shelf.html",
-"i": "https://i.etsystatic.com/6531362/r/il/31bae6/8246627860/il_340x270.8246627860_qppf.jpg",
-"f": "https://i.etsystatic.com/6531362/r/il/31bae6/8246627860/il_570xN.8246627860_qppf.jpg"
+"i": "https://i.etsystatic.com/6531362/r/il/31bae6/8246627860/il_340x270.8246627860_o4li.jpg",
+"f": "https://i.etsystatic.com/6531362/r/il/31bae6/8246627860/il_570xN.8246627860_o4li.jpg"
 },
 {
 "n": "Router & Modem Corner Shelf",
@@ -279,14 +279,14 @@ window.HP_PRODUCTS = [
 {
 "n": "Clear Acrylic Wall Hook",
 "u": "https://products.hiprogress.com/clear-acrylic-wall-hook.html",
-"i": "https://i.etsystatic.com/6531362/r/il/266078/8306379787/il_340x270.8306379787_il_570xN.jpg",
-"f": "https://i.etsystatic.com/6531362/r/il/266078/8306379787/il_570xN.8306379787_il_570xN.jpg"
+"i": "https://i.etsystatic.com/6531362/r/il/266078/8306379787/il_340x270.8306379787_fkl3.jpg",
+"f": "https://i.etsystatic.com/6531362/r/il/266078/8306379787/il_570xN.8306379787_fkl3.jpg"
 },
 {
 "n": "Acrylic Hook with Steel Body",
 "u": "https://products.hiprogress.com/stainless-steel-acrylic-hook.html",
-"i": "https://i.etsystatic.com/6531362/r/il/39e1c3/8318698191/il_340x270.8318698191_9zyv.jpg",
-"f": "https://i.etsystatic.com/6531362/r/il/39e1c3/8318698191/il_570xN.8318698191_9zyv.jpg"
+"i": "https://i.etsystatic.com/6531362/r/il/39e1c3/8318698191/il_340x270.8318698191_9n9x.jpg",
+"f": "https://i.etsystatic.com/6531362/r/il/39e1c3/8318698191/il_570xN.8318698191_9n9x.jpg"
 },
 {
 "n": "Under-Shelf & Ceiling J-Hook",
@@ -363,8 +363,8 @@ window.HP_PRODUCTS = [
 {
 "n": "Pickleball & Tennis Paddle Holder",
 "u": "https://products.hiprogress.com/pickleball-paddle-wall-holder.html",
-"i": "https://i.etsystatic.com/6531362/r/il/1c4b5c/8291027331/il_340x270.8291027331_nin8.jpg",
-"f": "https://i.etsystatic.com/6531362/r/il/1c4b5c/8291027331/il_570xN.8291027331_nin8.jpg"
+"i": "https://i.etsystatic.com/6531362/r/il/1c4b5c/8291027331/il_340x270.8291027331_s1em.jpg",
+"f": "https://i.etsystatic.com/6531362/r/il/1c4b5c/8291027331/il_570xN.8291027331_s1em.jpg"
 },
 {
 "n": "Bike Helmet Wall Hook",
@@ -561,14 +561,14 @@ window.HP_PRODUCTS = [
 {
 "n": "Hair Straightener Wall Holder",
 "u": "https://products.hiprogress.com/hair-straightener-holder.html",
-"i": "https://i.etsystatic.com/6531362/r/il/080206/8263211850/il_340x270.8263211850_jzk.jpg",
-"f": "https://i.etsystatic.com/6531362/r/il/080206/8263211850/il_570xN.8263211850_jzk.jpg"
+"i": "https://i.etsystatic.com/6531362/r/il/080206/8263211850/il_340x270.8263211850_1pz1.jpg",
+"f": "https://i.etsystatic.com/6531362/r/il/080206/8263211850/il_570xN.8263211850_1pz1.jpg"
 },
 {
 "n": "Electric Shaver Wall Holder",
 "u": "https://products.hiprogress.com/electric-shaver-holder.html",
-"i": "https://i.etsystatic.com/6531362/r/il/b54850/8270185346/il_340x270.8270185346_7ea2.jpg",
-"f": "https://i.etsystatic.com/6531362/r/il/b54850/8270185346/il_570xN.8270185346_7ea2.jpg"
+"i": "https://i.etsystatic.com/6531362/r/il/b54850/8270185346/il_340x270.8270185346_7vvj.jpg",
+"f": "https://i.etsystatic.com/6531362/r/il/b54850/8270185346/il_570xN.8270185346_7vvj.jpg"
 },
 {
 "n": "Custom-Size Wall Pocket",

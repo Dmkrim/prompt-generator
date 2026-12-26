@@ -3,8 +3,8 @@
    ========================================================= */
 (function () {
   "use strict";
-  const VERSION = "1.5.0", BUILD = "2026-12-19";
-  const CHANGELOG = ["V1.5: prompt lines now always fit the app type; own-icon question; flexible screen count; copy & share by app type", "New steps: Content, Audience & Play, Look & behavior, Release – with HiProgress, Google Play, PWABuilder and Testing blocks", "V1.4: smarter on-topic suggestions (10 per step) and Gemini suggestions, clarifying questions, fill-in slots", "Build tools: manifest generator, Google Play check, offline simulator, screen flow map, snippet mixer, token estimate", "Product + code prompt split, folders & tags, icon picker, share as link or QR code", "V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
+  const VERSION = "1.6.0", BUILD = "2026-12-19";
+  const CHANGELOG = ["V1.6: new Full spec prompt style – a complete design document like an expert prompt (goal, core loop, rules and check example, wow scene, learning method, levels table, comeback features, look, tech, build order, automated tests)", "7 new steps with smart defaults and Gemini 'write it' buttons; Expert spec with Gemini", "V1.5: prompt lines now always fit the app type; own-icon question; flexible screen count; copy & share by app type", "New steps: Content, Audience & Play, Look & behavior, Release – with HiProgress, Google Play, PWABuilder and Testing blocks", "V1.4: smarter on-topic suggestions (10 per step) and Gemini suggestions, clarifying questions, fill-in slots", "Build tools: manifest generator, Google Play check, offline simulator, screen flow map, snippet mixer, token estimate", "Product + code prompt split, folders & tags, icon picker, share as link or QR code", "V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
   const PLAY = { productpath: "https://play.google.com/store/apps/details?id=com.hiprogress.productpath", warfare: "https://play.google.com/store/apps/details?id=com.hiprogress.promotionwarfare" };
   const $ = s => document.querySelector(s);
   const esc = Engine.esc;
@@ -28,15 +28,16 @@
     theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", progress: "bar", focusLock: false,
     sentences: 22, model: "universal", format: "auto", tone: "standard", framework: "spec", roleLine: true, selfCheck: true, sections: {},
     onlineGrammar: true, autoApply: false, pwa: { platform: "android", cache: "cache", touch: "48", orientation: "portrait" },
-    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", slots: false, snippets: [], preserve: "", customTpl: "", budget: {}, pub: Object.assign({}, KB.pubDefault), geminiKey: "", geminiModel: "gemini-2.5-flash"
+    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", slots: false, snippets: [], preserve: "", customTpl: "", budget: {}, pub: Object.assign({}, KB.pubDefault), style: "spec", geminiKey: "", geminiModel: "gemini-2.5-flash"
   };
   const merge = (d, s) => { const o = JSON.parse(JSON.stringify(d)); Object.keys(s || {}).forEach(k => { if (s[k] && typeof s[k] === "object" && !Array.isArray(s[k]) && o[k] && typeof o[k] === "object") o[k] = Object.assign(o[k], s[k]); else o[k] = s[k]; }); return o; };
   let S = merge(DEF, LS.get("pg.settings", {}));
   const liveAppNames = () => String((S.pub || KB.pubDefault).apps || "").split("\n").map(l => l.split("|")[0].trim()).filter(Boolean);
   const newProject = () => ({ ownIcon: false, iconDesc: "", items: "", levels: "", perLevel: "", source: "ai", age: "13", category: "", catReason: "", launcher: "", theme: "both", bg: "", icons3d: true, animIcon: false, anim: "switch", back: "inside", offline: "yes", repo: "", pkg: "", blocks: { hp: true, play: true, pwab: true, test: true }, links: liveAppNames() });
-  const newAnswers = () => ({ project: newProject(), archetype: "", appName: "", idea: "", users: "", problem: "", wow: "", retention: "", screens: [], online: [], rules: ["Offline-first", "No account required", "No ads", "Touch targets at least 48 × 48 px", "Body text at least 16 px"], appSettings: [], icon: "", icons: [], sentences: S.sentences, research: "" });
+  const newAnswers = () => ({ spec: {}, project: newProject(), archetype: "", appName: "", idea: "", users: "", problem: "", wow: "", retention: "", screens: [], online: [], rules: ["Offline-first", "No account required", "No ads", "Touch targets at least 48 × 48 px", "Body text at least 16 px"], appSettings: [], icon: "", icons: [], sentences: S.sentences, research: "" });
   let D = LS.get("pg.draft", null) || { a: newAnswers(), step: 0, cleaned: false, hid: null };
   if (!D.a.project) D.a.project = newProject();
+  if (!D.a.spec) D.a.spec = {};
   let H = LS.get("pg.history", []);
   let BANK = LS.get("pg.bank", []);
   let NAME = LS.get("pg.name", { name: "", cards: [] });
@@ -250,9 +251,15 @@
     { id: "idea", label: "Idea", q: "What is your app idea?", hint: "One or two sentences. Example: A plant care app that reminds you to water each plant.", type: "text", field: "idea", ph: "A ... app that helps ... to ..." },
     { id: "users", label: "For whom", q: "Who is it for?", hint: "Be specific. 'Busy parents who…' is better than 'everyone'.", type: "text", field: "users", ph: "busy parents who ...", sen: "users", show: v => ucf(v) + "." },
     { id: "problem", label: "Problem", q: "What problem does it solve?", hint: "The pain your users feel today.", type: "text", field: "problem", ph: "They forget ... / It takes too long to ...", sen: "problem", show: v => ucf(v) + "." },
+    { id: "goal", label: "Goal & story", q: "What makes your app special?", hint: "These lines open the prompt. Leave a field empty to use the smart default shown in grey.", type: "goal" },
     { id: "wow", label: "Wow", q: "What is the one wow feature?", hint: "The thing people will remember and tell friends about.", type: "text", field: "wow", ph: "Instant ... / One-tap ...", sen: "wow", show: v => ucf(v) + "." },
+    { id: "wowx", label: "Wow moment", q: "Describe the wow moment step by step", hint: "The best prompts describe the wow feature as a short scene in 2–4 parts. This is where the AI should put the most work.", type: "wowx" },
     { id: "retention", label: "Comes back", q: "Why will people come back?", hint: "Finish the sentence 'People will come back because…'", type: "text", field: "retention", ph: "they get a gentle daily reminder", sen: "retention", show: v => "Because " + v + "." },
+    { id: "daily", label: "Daily comeback", q: "Which comeback features should it have?", hint: "All work offline and are calculated from the phone's date. The defaults fit your app type.", type: "daily" },
     { id: "screens", label: "Screens", q: "Which screens does it have?", hint: "Smart suggestions are added for you. Tap ✕ to remove, or add your own. 4 to 8 screens is ideal.", type: "list", field: "screens" },
+    { id: "loop", label: "Core loop & rules", q: "What happens in one level or session?", hint: "The steps of one round, the rules of the model and a check example with exact numbers – the part that makes an AI build the logic correctly.", type: "loop" },
+    { id: "learn", label: "Learning", q: "Should the app teach something?", hint: "Educational apps and games get a learning method and quality rules for all texts.", type: "learn" },
+    { id: "levels", label: "Levels", q: "How are the levels organized?", hint: "Chapters (worlds or locations), one lesson per chapter, the rhythm inside each chapter and what comes after the last level.", type: "levels" },
     { id: "online", label: "Online", q: "Any online extras?", hint: "Pick 'None – fully offline' for the simplest build.", type: "multi", field: "online", options: () => KB.onlineChips },
     { id: "rules", label: "Hard rules", q: "Which hard rules must the AI follow?", hint: "Strict rules the future app must never break.", type: "multi", field: "rules", options: () => KB.ruleChips },
     { id: "settings", label: "App settings", q: "Which settings should your app have?", hint: "These go into the 'Settings' section of your prompt.", type: "multi", field: "appSettings", options: s => [...new Set([...s.settings, ...KB.settingsChips])] },
@@ -260,6 +267,7 @@
     { id: "audience", label: "Audience & Play", q: "Who is it for on Google Play?", hint: "Age group, final names and the Google Play category.", type: "audience" },
     { id: "look", label: "Look & behavior", q: "How should it look and behave?", hint: "Theme, icons, animations, the phone Back button and offline use.", type: "look" },
     { id: "release", label: "Release", q: "Where will you publish it?", hint: "Hosting, package ID and the ready-made blocks added to the end of your prompt.", type: "release" },
+    { id: "build", label: "Build plan & tests", q: "How should the AI build and test it?", hint: "Versions with a stop for your approval, and automatic tests before every delivery.", type: "build" },
     { id: "icon", label: "Icon", q: "Which icons fit your app?", hint: "Pick a launcher icon idea and the small icons used inside the app. They go into the 'App icon & icons' section.", type: "icon" },
     { id: "length", label: "Length", q: "How many sentences should the prompt have?", hint: "Each switched-on section gets at least one sentence. The bars show how the sentences are shared.", type: "length" },
     { id: "target", label: "AI & style", q: "Which AI will use the prompt?", hint: "The prompt format adapts to the AI you choose.", type: "target" }
@@ -269,7 +277,7 @@
     if (st.type === "archetype") return (Engine.archetype(A.archetype) || {}).label || "";
     if (st.type === "text") return A[st.field] || "";
     if (st.type === "list" || st.type === "multi") return (A[st.field] || []).length ? (A[st.field] || []).length + " chosen" : "";
-    if (st.type === "length") return A.sentences + " sentences";
+    if (st.type === "length") return (S.style || "spec") === "spec" ? "Full spec" : A.sentences + " sentences";
     if (st.type === "target") return (KB.models.find(m => m.id === S.model) || {}).label || "";
     if (st.type === "icon") return (A.project || {}).ownIcon ? "my own" : A.icon ? "chosen" : "";
     const P = A.project || {};
@@ -277,6 +285,14 @@
     if (st.type === "audience") return P.age ? (KB.ages.find(x => x[0] === P.age) || [0, ""])[1].split(" ")[0] : "";
     if (st.type === "look") return P.theme ? P.theme : "";
     if (st.type === "release") return P.repo || "";
+    const X = A.spec || {};
+    if (st.type === "goal") return X.diff ? "set" : "";
+    if (st.type === "wowx") return (X.wowSteps || []).length ? X.wowSteps.length + " parts" : "";
+    if (st.type === "daily") return (X.daily || []).length ? X.daily.length + " chosen" : "";
+    if (st.type === "loop") return (X.modelRules || []).length ? X.modelRules.length + " rules" : "";
+    if (st.type === "learn") return X.learnOn === false ? "off" : X.learnOn ? "on" : "";
+    if (st.type === "levels") return X.chapters ? X.chapters + " chapters" : "";
+    if (st.type === "build") return (X.versions || "") ? "set" : "";
     return "";
   };
   VIEWS.wizard = p => {
@@ -320,8 +336,11 @@
         <div class="add-row"><input id="add-multi" type="text" placeholder="Add your own"><button class="btn" data-act="addMulti" data-field="${st.field}">Add</button></div>`;
       if (st.id === "online" && sug.online.length) body += `<p class="small muted">The smart engine suggests: ${esc(sug.online.join(", "))}.</p>`;
       if (flagged) body += `<div class="card conflict"><span class="t">${ic("warning")} Conflict:</span> ${Engine.conflicts(A, S).filter(c => c.step === st.id).map(c => esc(c.msg)).join("<br>")}</div>`;
+    } else if (st.type === "length" && (S.style || "spec") === "spec") {
+      body += styleSwitch() + `<p class="small muted">The Full spec is a complete design document, like a prompt written by an expert. Its length follows your answers (usually 1,500–3,500 words), so there is no sentence count.</p>`;
     } else if (st.type === "length") {
       const min = Engine.enabledSections(S).length;
+      body += styleSwitch();
       body += `<div class="row"><input id="f-sent" class="grow" type="range" min="${min}" max="60" value="${Math.min(60, Math.max(min, A.sentences))}"><input id="f-sent-n" type="number" min="${min}" max="100" value="${A.sentences}" style="width:96px" inputmode="numeric"></div>
         <div class="chips">${[["Short", min], ["Standard", 20], ["Detailed", 30], ["Full spec", 45]].map(([l, n]) => `<button class="chip ${A.sentences == n ? "on" : ""}" data-act="setSent" data-n="${n}">${l} · ${n}</button>`).join("")}</div>
         <p class="small muted">Minimum is ${min} (one per switched-on section). Role and final-check lines are added outside the count.</p>
@@ -341,6 +360,8 @@
         <div class="chips">${[...new Set([...(A.icons || []), ...ICS.symbols.map(x => x.sym)])].map(sym => { const on = (A.icons || []).includes(sym); const e = KB.symEmoji[sym] || (KB.iconBank.find(b => b.sym === sym) || {}).e || "◻️"; return `<button class="chip ${on ? "on" : ""}" data-act="toggleIcon" data-val="${attr(sym)}" aria-pressed="${on}">${e} ${esc(sym)}</button>`; }).join("")}</div>
         <details class="adv"><summary>Browse the icon bank (${KB.iconBank.length} icons)</summary><div class="chips">${KB.iconBank.map(b => { const on = (A.icons || []).includes(b.sym); return `<button class="chip ${on ? "on" : ""}" data-act="toggleIcon" data-val="${attr(b.sym)}" title="${attr(b.launch)}">${b.e} ${esc(b.sym)}</button>`; }).join("")}</div>
         <p class="small muted">Tap an icon to add it to your app. Hover or long-press to see its launcher icon idea.</p></details>`;
+    } else if (["goal", "wowx", "daily", "loop", "learn", "levels", "build"].includes(st.type)) {
+      body += specStepBody(st.type, A);
     } else if (st.type === "content") {
       const P = A.project;
       body += `<div class="grid3"><div><label class="lbl" for="p-items">Items in the bank</label><input id="p-items" type="number" inputmode="numeric" min="0" data-pfield="items" value="${attr(P.items)}" placeholder="650"></div>
@@ -401,6 +422,45 @@
     const pats = Engine.detect(t), arch = Engine.archetype(D.a.archetype) || Engine.archetype(Engine.guessArchetype(t));
     el.innerHTML = `${ic("brain")} Detected: <b>${esc(arch.label)}</b>${pats.length ? " · features: " + pats.slice(0, 3).map(p => esc(p.k[0])).join(", ") : ""}. Smart suggestions are ready in the next steps.`;
   }
+  /* ---------- Full spec steps ---------- */
+  const SF = (k, label, ph, rows) => { const X = D.a.spec; const v = Array.isArray(X[k]) ? X[k].join("\n") : (X[k] || ""); return `<label class="lbl" for="s-${k}">${esc(label)}</label>${rows ? `<textarea id="s-${k}" data-sfield="${k}" ${rows > 1 ? `data-list="1"` : ""} style="min-height:${rows * 26 + 30}px" placeholder="${attr(ph)}">${esc(v)}</textarea>` : `<input id="s-${k}" type="text" data-sfield="${k}" value="${attr(v)}" placeholder="${attr(ph)}">`}`; };
+  const gemBtn = (k, label) => S.geminiKey ? `<div class="btn-row"><button class="btn small" data-act="gemSpec" data-k="${k}">${ic("robot")} ${esc(label)}</button></div>` : "";
+  const useDef = (k, label) => `<button class="btn small ghost" data-act="useDef" data-k="${k}">${ic("magic")} ${esc(label || "Fill in the suggestions to edit")}</button>`;
+  function specStepBody(type, A) {
+    const X = A.spec, Dd = Engine.specDefaults(A);
+    return `<p class="small muted">${ic("eye", "sm")} Grey text = the smart default that is used when you leave a field empty.</p>` + specStepInner(type, A, X, Dd);
+  }
+  function specStepInner(type, A, X, Dd) {
+    if (type === "goal") return SF("diff", "What makes it different from similar apps?", "Most similar apps are about tapping; here the player sees inside the crowd…", 2) +
+      SF("rule", "Main rule of the design", Dd.rule, 2) + SF("story", "Story or characters (optional)", "Grandma gives the player her old stand; rival Rocco wants every corner…", 2) +
+      SF("lang", "Language and tone", Dd.lang) + SF("units", "Money and units (optional)", "dollars in the game, always invented amounts") + gemBtn("goal", "Write these with Gemini");
+    if (type === "wowx") return `<p class="small muted">Your wow feature: <b>${esc(A.wow || "not set yet")}</b></p>` +
+      SF("wowSteps", "The scene, one part per line", Dd.wowSteps.length ? Dd.wowSteps.map((w, i) => "Part " + (i + 1) + ": " + w).join("\n") : "Part 1: what the user sees first…\nPart 2: what the user can touch or change…\nPart 3: the big moment and the reward…", 4) +
+      SF("wowShare", "Share card", "I found the sweet spot: $3.00, day 24 – with the app icon") + SF("wowWhen", "When does it play?", Dd.wowWhen) + gemBtn("wow", "Write the wow scene with Gemini");
+    if (type === "daily") { const sel = X.daily || Dd.daily; return `<div class="opts">${KB.dailyBank.map(d => { const on = sel.includes(d.id); return `<button class="opt ${on ? "on" : ""}" data-act="toggleDaily" data-id="${d.id}"><span class="box"></span><span><b>${esc(d.label)}</b><small>${esc(d.text)}</small></span></button>`; }).join("")}</div>` + SF("dailyCustom", "Your own comeback ideas (one per line)", "Lemon Market: the lemon price changes every real day…", 3); }
+    if (type === "loop") return SF("minutes", `How long is one ${Dd.unit}?`, Dd.minutes) +
+      SF("phases", `The steps of one ${Dd.unit} (one per line)`, Dd.phases.join("\n"), 5) + `<div class="btn-row">${useDef("phases", "Use the suggested steps")}</div>` +
+      (Dd.stars ? SF("stars", "How are stars or scores given?", Dd.stars) : "") +
+      SF("modelRules", "Rules of the model – real formulas, not random (one per line)", Dd.modelRules.length ? Dd.modelRules.join("\n") : "Write the rules your app's logic follows, for example: score = correct answers × speed bonus", 5) +
+      SF("check", "Check example – exact numbers the engine must reproduce", Dd.check || "One small example with simple numbers and the exact expected result", 4) +
+      (Dd.models.length ? `<p class="small muted">${ic("brain")} Built-in business models found for your idea: ${esc(Dd.models.join(", "))}. Their rules and check example are used when these fields are empty.</p>` : "") +
+      SF("fair", "Fair play (one per line)", Dd.fair.join("\n"), 3) + gemBtn("loop", "Write the loop, rules and check example with Gemini");
+    if (type === "learn") { const on = X.learnOn === undefined ? Dd.learn : X.learnOn; const tech = X.techniques || KB.techniques.map(t => t[0]);
+      return `<div class="seg"><button class="${on ? "on" : ""}" data-act="setS" data-k="learnOn" data-v="1">Yes, it teaches</button><button class="${!on ? "on" : ""}" data-act="setS" data-k="learnOn" data-v="0">No</button></div>` +
+        (on ? `<label class="lbl">Learning techniques</label><div class="opts">${KB.techniques.map(([t, d]) => { const o = tech.includes(t); return `<button class="opt ${o ? "on" : ""}" data-act="toggleTech" data-t="${attr(t)}"><span class="box"></span><span><b>${esc(t)}</b><small>${esc(d)}</small></span></button>`; }).join("")}</div>` + SF("skill", "Skill score (optional)", "My Price Skill: cost, demand, stock, advertising, competition") : ""); }
+    if (type === "levels") { const lv = +A.project.levels || 0;
+      return `<label class="lbl" for="lv-n">Number of levels</label><input id="lv-n" type="number" inputmode="numeric" data-pfield="levels" value="${attr(A.project.levels)}" placeholder="${Dd.game ? "100" : "0 = no levels"}">` +
+        `<div class="grid3"><div>${SF("chapters", "Chapters", lv >= 20 ? String(Math.round(lv / 10)) : "10")}</div><div>${SF("chapterWord", "Called", Dd.game ? "location" : "chapter")}</div><div></div></div>` +
+        SF("chapterRows", "Chapters: Name | main lesson | new in the game (one per line)", Dd.lessons.length ? Dd.lessons.map((l, i) => (i + 1) + ". " + l.join(" | ")).join("\n") : "1. First world | the first lesson | what is new\n2. Second world | the next lesson | what is new", 5) +
+        SF("topics", "Or just the lessons in order (one per line)", "Profit is price minus cost\nFind the sweet spot\nDemand changes with weather", 3) +
+        SF("rhythm", "Rhythm inside each chapter (one per line)", Dd.rhythm.join("\n"), 4) + SF("goals", "Goal types that change often", Dd.goals) + SF("upgrades", "Upgrades", Dd.upgrades, 2) + SF("after", "After the last level (one per line)", Dd.after.join("\n"), 3) +
+        gemBtn("levels", "Design the chapters with Gemini"); }
+    if (type === "build") return SF("versions", "Versions (one per line)", Dd.versions.join("\n"), 4) + `<div class="btn-row">${useDef("versions", "Use the suggested versions")}</div>` +
+      `<div class="opts">${[["approval", "Stop after each version and wait for my approval"], ["bots", "Automatic test players (random, careful, smart) – for games"], ["askFirst", "Ask me up to 5 questions before starting"]].map(([k, l]) => { const on = X[k] !== false; return `<button class="opt ${on ? "on" : ""}" data-act="toggleSB" data-k="${k}"><span class="box"></span><span><b>${esc(l)}</b></span></button>`; }).join("")}</div>` +
+      SF("sizeMB", "Target app size (MB)", A.project.icons3d !== false ? "25" : "5");
+    return "";
+  }
+  function styleSwitch() { const sp = (S.style || "spec") === "spec"; return `<label class="lbl">Prompt style</label><div class="opts"><button class="opt ${sp ? "on" : ""}" data-act="setStyle" data-v="spec"><span class="box"></span><span><b>Full spec (recommended)</b><small>A complete design document: goal, core loop, rules, wow scene, levels, comeback features, look, tech, build order and tests.</small></span></button><button class="opt ${!sp ? "on" : ""}" data-act="setStyle" data-v="compact"><span class="box"></span><span><b>Compact (sentence count)</b><small>15 short sections with an exact number of sentences.</small></span></button></div>`; }
   function ccWarn() { const m = Engine.contentCheck(D.a.project || {}); return m ? `<div class="card conflict">${ic("warning")} ${esc(m)}</div>` : ""; }
   function launcherGuess() { return Engine.launcherGuess(D.a.appName) || "Short name"; }
   function updateNameCount() { const el = $("#name-count"); if (!el) return; const n = (D.a.appName || "").length; el.textContent = n + " / 30"; el.classList.toggle("bad", n > 30); }
@@ -473,22 +533,22 @@
     const sc = Engine.score(D.a, S, { cleaned: D.cleaned });
     const fmt = Engine.modelFmt(S);
     const summary = Engine.summary(D.a);
-    return `<div class="card"><div class="score">${ring(sc.score)}<div><b>${esc(D.a.appName || "Your app prompt")}</b><div class="stats"><span class="stat">${RES.count} sentences${RES.count !== RES.asked ? ` (asked ${RES.asked})` : ""}</span><span class="stat">${RES.words} words</span><button class="stat linkish" data-act="tokens" style="text-decoration:none">≈ ${RES.tokens} tokens ›</button><span class="stat">${esc((KB.models.find(m => m.id === S.model) || {}).label)} · ${esc(fmt)}</span></div></div></div></div>
+    return `<div class="card"><div class="score">${ring(sc.score)}<div><b>${esc(D.a.appName || "Your app prompt")}</b><div class="stats"><span class="stat">${RES.spec ? "Full spec · " + RES.chapters + " chapters" : RES.count + " sentences" + (RES.count !== RES.asked ? ` (asked ${RES.asked})` : "")}</span><span class="stat">${RES.words} words</span><button class="stat linkish" data-act="tokens" style="text-decoration:none">≈ ${RES.tokens} tokens ›</button><span class="stat">${esc((KB.models.find(m => m.id === S.model) || {}).label)} · ${esc(fmt)}</span></div></div></div></div>
       <div class="btn-row"><button class="btn primary copy-btn" data-act="copyPrompt">${ic("clipboard")} Copy</button><button class="btn" data-act="share">${ic("outbox")} Share</button><button class="btn" data-act="exportSheet">${ic("inbox")} Save</button><button class="btn" data-act="shareLink">${ic("link")} Link / QR</button></div>
       <div class="btn-row"><button class="btn block" data-act="openTools">${ic("hammer")} Build tools: manifest, Play check, offline, flow map</button></div>
-      <div class="tabs" role="tablist"><button class="tab ${resTab === "prompt" ? "on" : ""}" data-act="tab" data-t="prompt" role="tab">Full</button><button class="tab ${resTab === "product" ? "on" : ""}" data-act="tab" data-t="product" role="tab">Product</button><button class="tab ${resTab === "code" ? "on" : ""}" data-act="tab" data-t="code" role="tab">Code</button><button class="tab ${resTab === "sum" ? "on" : ""}" data-act="tab" data-t="sum" role="tab">Summary</button></div>
+      <div class="tabs" role="tablist"><button class="tab ${resTab === "prompt" ? "on" : ""}" data-act="tab" data-t="prompt" role="tab">Full</button><button class="tab ${resTab === "product" ? "on" : ""}" data-act="tab" data-t="product" role="tab">Product</button><button class="tab ${resTab === "code" ? "on" : ""}" data-act="tab" data-t="code" role="tab">Code</button><button class="tab ${resTab === "sum" ? "on" : ""}" data-act="tab" data-t="sum" role="tab">Summary</button>${D.gemSpec ? `<button class="tab ${resTab === "gem" ? "on" : ""}" data-act="tab" data-t="gem" role="tab">Gemini</button>` : ""}</div>
       ${slotsCard()}
-      ${resTab === "product" || resTab === "code" ? `<p class="small muted">${resTab === "product" ? "For brainstorming in Gemini, ChatGPT or Claude: improvements, risks and an MVP scope." : "For AI coding tools (Cursor, Windsurf, Bolt, Claude Code): screens, rules, files and build steps."}</p><div class="prompt-box" tabindex="0">${esc(curText())}</div>`
+      ${resTab === "gem" ? `<p class="small muted">Gemini's expert version: same structure, with more topic details. Check it before using.</p><div class="prompt-box" tabindex="0">${esc(D.gemSpec || "")}</div>` : resTab === "product" || resTab === "code" ? `<p class="small muted">${resTab === "product" ? "For brainstorming in Gemini, ChatGPT or Claude: improvements, risks and an MVP scope." : "For AI coding tools (Cursor, Windsurf, Bolt, Claude Code): screens, rules, files and build steps."}</p><div class="prompt-box" tabindex="0">${esc(curText())}</div>`
       : resTab === "prompt" ? `<div id="gen" class="gen-anim" aria-hidden="true">${KB.sections.map(() => "<i></i>").join("")}</div><div id="pbox" class="prompt-box" tabindex="0" aria-label="Generated prompt" hidden></div>`
         : `<div class="card"><table class="sum-table">${summary.map(([k, v]) => `<tr data-act="gostepLabel" data-l="${attr(k)}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table><p class="small muted">Tap a row to edit it.</p></div>`}
       <div class="btn-row"><button class="btn primary copy-btn block" data-act="copyPrompt">${ic("clipboard")} Copy prompt</button></div>
       <h3>Finish in a real AI</h3><p class="small muted">Copies the prompt and opens the AI. Paste it if the box is empty.</p>
       <div class="ai-row"><button class="btn" data-act="openAI" data-ai="gemini">${ic("robot")} Gemini</button><button class="btn" data-act="openAI" data-ai="chatgpt">${ic("chat")} ChatGPT</button><button class="btn" data-act="openAI" data-ai="claude">${ic("sparkles")} Claude</button></div>
-      ${S.geminiKey ? `<div class="btn-row"><button class="btn" data-act="aiPolish">✨ Ask Gemini to review this prompt</button></div>` : ""}
+      ${S.geminiKey ? `<div class="btn-row"><button class="btn" data-act="gemExpert">${ic("robot")} Expert spec with Gemini (adds topic details)</button><button class="btn" data-act="aiPolish">✨ Ask Gemini to review this prompt</button></div>` : ""}
       <div class="card" style="margin-top:16px"><label class="lbl" for="q-len" style="margin-top:0">Change length: <span id="q-len-v" class="num">${D.a.sentences}</span> sentences</label><input id="q-len" type="range" min="${Engine.enabledSections(S).length}" max="60" value="${D.a.sentences}">
         <div class="btn-row"><button class="btn small" data-act="editAnswers">${ic("pencil")} Edit answers</button><button class="btn small" data-go="name">${ic("search")} Check app name</button><button class="btn small" data-act="newPrompt">${ic("sparkles")} New prompt</button></div></div>`;
   };
-  function curText() { if (resTab === "product" || resTab === "code") { const sp = Engine.split(D.a, S); return resTab === "product" ? sp.product : sp.code; } return RES.text; }
+  function curText() { if (resTab === "gem" && D.gemSpec) return D.gemSpec; if (resTab === "product" || resTab === "code") { const sp = Engine.split(D.a, S); return resTab === "product" ? sp.product : sp.code; } return RES.text; }
   function slotsCard() {
     const sl = Engine.slots(RES.text); if (!sl.length) return "";
     return `<div class="card"><h3 style="margin:0 0 4px">${ic("key")} Fill-in slots (${sl.length})</h3><p class="small muted">These details are still open. Fill them now or later – the rest of the prompt stays the same.</p>
@@ -793,6 +853,32 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     toggleLink: el => { const L = D.a.project.links || (D.a.project.links = []); const i = L.indexOf(el.dataset.n); if (i >= 0) L.splice(i, 1); else L.push(el.dataset.n); saveD(); RES = null; vib(); rerender(); },
     launchSuggest: () => { D.a.project.launcher = launcherGuess(); saveD(); rerender(); },
     addScreenRev: el => { if (!D.a.screens.includes(el.dataset.val)) D.a.screens.push(el.dataset.val); saveD(); RES = null; vib(); toast(el.dataset.val + " added"); rerender(true); },
+    setStyle: el => { S.style = el.dataset.v; saveS(); RES = null; vib(); rerender(); },
+    setS: el => { let v = el.dataset.v; D.a.spec[el.dataset.k] = v === "1" ? true : v === "0" ? false : v; saveD(); RES = null; vib(); rerender(); },
+    toggleSB: el => { const k = el.dataset.k; D.a.spec[k] = D.a.spec[k] === false; saveD(); RES = null; vib(); rerender(); },
+    toggleDaily: el => { const X = D.a.spec; if (!X.daily) X.daily = Engine.specDefaults(D.a).daily.slice(); const i = X.daily.indexOf(el.dataset.id); if (i >= 0) X.daily.splice(i, 1); else X.daily.push(el.dataset.id); saveD(); RES = null; vib(); rerender(); },
+    toggleTech: el => { const X = D.a.spec; if (!X.techniques) X.techniques = KB.techniques.map(t => t[0]); const i = X.techniques.indexOf(el.dataset.t); if (i >= 0) X.techniques.splice(i, 1); else X.techniques.push(el.dataset.t); saveD(); RES = null; vib(); rerender(); },
+    useDef: el => { const k = el.dataset.k, Dd = Engine.specDefaults(D.a); if (k === "phases") D.a.spec.phases = Dd.phases.slice(); if (k === "versions") D.a.spec.versions = Dd.versions.join("\n"); saveD(); RES = null; rerender(); },
+    gemSpec: async el => {
+      const k = el.dataset.k, A = D.a; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is writing…`;
+      const ctx = JSON.stringify({ name: A.appName, idea: A.idea, users: A.users, problem: A.problem, wow: A.wow, retention: A.retention, screens: A.screens, levels: A.project.levels, items: A.project.items, spec: A.spec });
+      const ask = {
+        goal: `Return JSON {"diff":"what makes it different from similar apps, 1-2 sentences","rule":"the main design rule, 1-2 sentences","story":"a short story with 1-2 original characters (invented names), 2 sentences","units":"money and units used, short"}`,
+        wow: `Describe the wow moment as a short scene. Return JSON {"wowSteps":["Part 1 ...","Part 2 ...","Part 3 ..."],"wowShare":"text of a share card","wowWhen":"when the full scene plays and when a short version plays"}`,
+        loop: `Design one round. Return JSON {"minutes":"e.g. 2 to 3 minutes","phases":["5-7 steps of one round, each one sentence"],"stars":"how 3 stars are given","modelRules":["6-9 clear rules or formulas of the model, real and testable, not random"],"check":"one check example with simple round numbers as a small text table that the engine must reproduce exactly, plus the main lesson in one line","fair":["3-4 fair-play rules"]}`,
+        levels: `Design the chapters. Use ${+A.spec.chapters || (A.project.levels ? Math.round(A.project.levels / 10) : 10)} chapters for ${A.project.levels || 100} levels. Return JSON {"chapterRows":["Name | main lesson | new in the game", "..."],"goals":"comma list of 6-8 varied goal types","upgrades":"one sentence about upgrades","after":["3-4 things after the last level"]}`
+      }[k];
+      try {
+        const t = await gemini(`You are an expert game and app designer writing parts of a build prompt. Write in simple English with short sentences, specific to this exact app (no generic filler). App: ${ctx}\n${ask}`, { json: true });
+        const j = parseJSON(t); if (!j) throw new Error("No answer from Gemini – try again");
+        Object.keys(j).forEach(key => { let v = j[key]; if (key === "chapterRows" && Array.isArray(v)) v = v.join("\n"); if (["phases", "modelRules", "fair", "wowSteps", "after", "rhythm"].includes(key) && !Array.isArray(v)) v = String(v).split(/\n+/); D.a.spec[key] = v; });
+        saveD(); RES = null; toast("Gemini filled this step – edit anything"); rerender();
+      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Try Gemini again"; }
+    },
+    gemExpert: async el => { el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is writing the expert spec (about a minute)…`;
+      try { const t = await gemini("You are an expert game and app designer. Improve this build prompt for an AI coding tool. Keep every section, heading and rule, keep simple English and short sentences, and add specific, testable details for THIS app: real rules or formulas of the model, a check example with exact numbers, a detailed wow scene in parts, a chapter table with one lesson each, at least 40 concrete animations, and comeback features. Do not invent features that contradict the prompt. Return only the improved prompt text.\n\n" + RES.text);
+        if (!t) throw new Error("Empty answer"); D.gemSpec = t; saveD(); resTab = "gem"; stack[stack.length - 1].params.instant = true; rerender(); toast("Expert spec ready in the Gemini tab");
+      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Expert spec with Gemini"; } },
     toggleIcon: el => { const v = el.dataset.val; const arr = D.a.icons || (D.a.icons = []); const ix = arr.indexOf(v); if (ix >= 0) arr.splice(ix, 1); else arr.push(v); saveD(); vib(); rerender(); },
     addMulti: el => { const f = el.dataset.field; const v = ($("#add-multi").value || "").trim(); if (!v) return; (D.a[f] = D.a[f] || []).push(v); saveD(); rerender(); },
     setSent: el => { D.a.sentences = +el.dataset.n; saveD(); rerender(); },
@@ -936,6 +1022,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   document.addEventListener("input", e => {
     const t = e.target;
     if (t.dataset.field) { D.a[t.dataset.field] = t.value; saveD(); RES = null; if (t.dataset.field === "idea") updateDetected(); if (t.dataset.field === "appName") { updateNameCount(); const c2 = $("#name-count2"); if (c2) { c2.textContent = t.value.length + " / 30"; c2.classList.toggle("bad", t.value.length > 30); } } return; }
+    if (t.dataset.sfield) { const k = t.dataset.sfield; D.a.spec[k] = t.dataset.list && ["phases", "modelRules", "fair", "wowSteps", "rhythm", "after"].includes(k) ? t.value.split(/\n+/).map(x => x.trim()).filter(Boolean) : t.value; saveD(); RES = null; return; }
     if (t.dataset.pfield) { const k = t.dataset.pfield; D.a.project[k] = t.value; saveD(); RES = null;
       if (["items", "levels", "perLevel"].includes(k)) { const w = $("#cc-warn"); if (w) w.innerHTML = ccWarn(); }
       if (k === "launcher") { const c = $("#launch-count"); c.textContent = t.value.length + " / 14"; c.classList.toggle("bad", t.value.length > 14); }
