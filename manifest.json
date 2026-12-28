@@ -1,7 +1,7 @@
 {
   "name": "PWA App Idea to Prompt Builder",
   "short_name": "Idea to Prompt",
-  "description": "Turn your app idea into a structured, ready-to-copy AI prompt for building an Android PWA. Free and offline, by HiProgress.",
+  "description": "Turn an app, game or website idea into a professional build prompt for AI tools. Free and offline.",
   "id": "./",
   "start_url": "./?source=pwa",
   "scope": "./",

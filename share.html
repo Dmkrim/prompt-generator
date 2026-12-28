@@ -32,7 +32,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;font-size:.85em;background:var(--s
     if (z === "1") { if (!window.DecompressionStream) throw new Error("Please open this link in a newer browser."); data = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()); }
     const d = JSON.parse(new TextDecoder().decode(data));
     document.getElementById("t").textContent = d.t || "Shared app idea"; document.title = (d.t || "App idea") + " – shared idea";
-    const rows = [["Idea", d.i], ["For whom", d.u], ["Problem", d.p], ["Wow feature", d.w], ["Comes back because", d.r], ["Screens", (d.s || []).join(", ")], ["Online extras", (d.o || []).join(", ")], ["Hard rules", (d.h || []).join(", ")], ["App icon", d.ic], ["Quality score", d.sc]].filter(r => r[1]);
+    const rows = [["Idea", d.i], ["For whom", d.u], ["Problem", d.p], ["Wow feature", d.w], ["Comes back because", d.r], ["Screens", (d.s || []).join(", ")], ["Online extras", (d.o || []).join(", ")], ["Rules", (d.h || []).join("; ")], ["App icon", d.ic], ["Quality score", d.sc]].filter(r => r[1]);
     out.innerHTML = `<dl>${rows.map(r => `<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl>` +
       (d.pr ? `<h2 style="font-size:1.1em">Full prompt</h2><pre id="pr">${esc(d.pr)}</pre><button class="btn" id="cp">Copy prompt</button>` : "");
     const cp = document.getElementById("cp");

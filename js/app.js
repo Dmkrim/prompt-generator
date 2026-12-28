@@ -3,14 +3,12 @@
    ========================================================= */
 (function () {
   "use strict";
-  const VERSION = "1.6.0", BUILD = "2026-12-19";
-  const CHANGELOG = ["V1.6: new Full spec prompt style – a complete design document like an expert prompt (goal, core loop, rules and check example, wow scene, learning method, levels table, comeback features, look, tech, build order, automated tests)", "7 new steps with smart defaults and Gemini 'write it' buttons; Expert spec with Gemini", "V1.5: prompt lines now always fit the app type; own-icon question; flexible screen count; copy & share by app type", "New steps: Content, Audience & Play, Look & behavior, Release – with HiProgress, Google Play, PWABuilder and Testing blocks", "V1.4: smarter on-topic suggestions (10 per step) and Gemini suggestions, clarifying questions, fill-in slots", "Build tools: manifest generator, Google Play check, offline simulator, screen flow map, snippet mixer, token estimate", "Product + code prompt split, folders & tags, icon picker, share as link or QR code", "V1.3: new app icon, 3D animated icons, running pulse line, bottom navigator", "Full-sentence suggestions on every step, icon step with an icon bank, Saved Prompts with grid / list view", "First release: wizard, smart engine, 14-section prompt builder", "Cleanup & spell-check with Before/After view, contradiction checker, quality score", "Prompt Coach chat, Name & Market Check, 5 sample projects", "Finish in Gemini, ChatGPT or Claude, optional Gemini key"];
+  const VERSION = "2.0.0", BUILD = "2026-12-28", I = window.Interview;
+  const CHANGELOG = ["V2.0: the questions now depend on what you create. 13 kinds, from game to website, each with its own questions", "New data bank with know-how for 39 topics, 12 kinds of games and 8 learning subjects, with checked examples", "Links, brand, product strip, store and hosting are added only after you say Yes", "Let an AI finish the prompt: a request with your answers and strict quality rules"];
   const PLAY = { productpath: "https://play.google.com/store/apps/details?id=com.hiprogress.productpath", warfare: "https://play.google.com/store/apps/details?id=com.hiprogress.promotionwarfare" };
   const $ = s => document.querySelector(s);
   const esc = Engine.esc;
   const ic = (n, cls) => `<img class="i3d ${cls || ""}" src="icons3d/${n}.webp" alt="" aria-hidden="true" draggable="false">`;
-  const ARCH_IC = { utility: "toolbox", tracker: "chart", game: "game", learning: "grad", directory: "dividers", planner: "calendar", business: "briefcase", wellbeing: "herb" };
-  const SAMPLE_IC = ["bricks", "check", "plant", "money", "speak"];
   const PULSE = ["bulb", "pencil", "brain", "magic", "phone", "rocket"];
   const pulseLine = () => `<div class="pulse-line" aria-hidden="true"><span class="track"><span class="run"><i class="dot"></i></span></span>${PULSE.map((n, k) => `<span class="pl-i" style="--d:${(k * 0.72).toFixed(2)}s">${ic(n, "pl")}</span>`).join("")}</div>`;
   const ICON_NAMES = ["art", "back", "bags", "bell", "books", "brain", "bricks", "briefcase", "bulb", "calendar", "chart", "chat", "check", "clipboard", "cloud", "dice", "dividers", "eye", "game", "gear", "globe", "grad", "grid", "hammer", "herb", "home", "inbox", "info", "key", "link", "list", "lock", "magic", "memo", "money", "outbox", "palette", "party", "pencil", "phone", "pin", "plant", "puzzle", "robot", "rocket", "ruler", "saved", "scroll", "search", "shield", "sparkles", "speak", "star", "target", "toolbox", "trash", "trophy", "warning"];
@@ -25,19 +23,19 @@
 
   /* ---------------- state ---------------- */
   const DEF = {
-    theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", progress: "bar", focusLock: false,
-    sentences: 22, model: "universal", format: "auto", tone: "standard", framework: "spec", roleLine: true, selfCheck: true, sections: {},
-    onlineGrammar: true, autoApply: false, pwa: { platform: "android", cache: "cache", touch: "48", orientation: "portrait" },
-    autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", slots: false, snippets: [], preserve: "", customTpl: "", budget: {}, pub: Object.assign({}, KB.pubDefault), style: "spec", geminiKey: "", geminiModel: "gemini-2.5-flash"
+    theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", sentences: 22, model: "universal", format: "auto",
+    onlineGrammar: true, autoApply: false, autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", preserve: "", prof: {}, geminiKey: "", geminiModel: "gemini-2.5-flash"
   };
   const merge = (d, s) => { const o = JSON.parse(JSON.stringify(d)); Object.keys(s || {}).forEach(k => { if (s[k] && typeof s[k] === "object" && !Array.isArray(s[k]) && o[k] && typeof o[k] === "object") o[k] = Object.assign(o[k], s[k]); else o[k] = s[k]; }); return o; };
   let S = merge(DEF, LS.get("pg.settings", {}));
-  const liveAppNames = () => String((S.pub || KB.pubDefault).apps || "").split("\n").map(l => l.split("|")[0].trim()).filter(Boolean);
-  const newProject = () => ({ ownIcon: false, iconDesc: "", items: "", levels: "", perLevel: "", source: "ai", age: "13", category: "", catReason: "", launcher: "", theme: "both", bg: "", icons3d: true, animIcon: false, anim: "switch", back: "inside", offline: "yes", repo: "", pkg: "", blocks: { hp: true, play: true, pwab: true, test: true }, links: liveAppNames() });
-  const newAnswers = () => ({ spec: {}, project: newProject(), archetype: "", appName: "", idea: "", users: "", problem: "", wow: "", retention: "", screens: [], online: [], rules: ["Offline-first", "No account required", "No ads", "Touch targets at least 48 × 48 px", "Body text at least 16 px"], appSettings: [], icon: "", icons: [], sentences: S.sentences, research: "" });
-  let D = LS.get("pg.draft", null) || { a: newAnswers(), step: 0, cleaned: false, hid: null };
-  if (!D.a.project) D.a.project = newProject();
-  if (!D.a.spec) D.a.spec = {};
+  if (S.pub && !Object.keys(S.prof || {}).length) { /* details from V1.x become an offer. They are never added to a prompt by themselves */
+    const p = S.pub, o = { brand: p.brand, url: p.products, email: p.email, pkg: p.pkg, host: p.repoBase, apps: p.apps }; S.prof = {}; Object.keys(o).forEach(k => { if (o[k]) S.prof[k] = o[k]; });
+  }
+  ["pub", "sections", "slots", "customTpl", "budget", "style", "tone", "framework", "roleLine", "selfCheck", "pwa", "snippets", "focusLock", "progress"].forEach(k => delete S[k]);
+  if (!Writer.formats.some(f => f[0] === S.format)) S.format = "auto";
+  const pickD = d => ({ type: d.type, topic: d.topic, genre: d.genre, lesson: d.lesson });
+  let D = LS.get("pg.draft", null) || {};
+  if (!D.a || D.a.v !== 2) D = { a: D.a && D.a.idea ? I.migrate(D.a) : I.blank(), page: "idea", hid: D.hid || null, seen: {}, fixed: !!(D.a && D.a.idea) };
   let H = LS.get("pg.history", []);
   let BANK = LS.get("pg.bank", []);
   let NAME = LS.get("pg.name", { name: "", cards: [] });
@@ -95,7 +93,7 @@
   });
   function back() { if (stack.length > 1) history.back(); }
 
-  const TITLES = { tools: "Build tools", home: "Idea to Prompt", wizard: "New prompt", review: "Check & clean", result: "Your prompt", coach: "Prompt Coach", name: "Name & Market Check", history: "Saved Prompts", settings: "Settings", samples: "Sample projects" };
+  const TITLES = { tools: "Build tools", home: "Idea to Prompt", wizard: "New prompt", review: "Check", result: "Your prompt", coach: "Prompt Coach", name: "Name & Market Check", history: "Saved Prompts", settings: "Settings", samples: "Examples" };
   function render() {
     const cur = stack[stack.length - 1];
     $("#back-btn").hidden = stack.length <= 1;
@@ -104,12 +102,13 @@
     const html = fn(cur.params);
     const v = $("#view");
     document.body.classList.remove("kbd-open");
-    v.innerHTML = `<div class="page ${reduced() ? "" : dir > 0 ? "enter" : "enter-back"}${S.focusLock && cur.view === "wizard" ? " focus-lock" : ""}">${pulseLine()}${html}</div>`;
+    if (dir) $("#toast").classList.remove("on");
+    v.innerHTML = `<div class="page ${reduced() ? "" : dir > 0 ? "enter" : "enter-back"}">${pulseLine()}${html}</div>`;
     const navKey = { tools: "new", home: "home", wizard: "new", review: "new", result: "new", history: "history", name: "name", coach: "coach", settings: "settings", samples: "home" }[cur.view];
     document.querySelectorAll("#bnav button").forEach(b => { const on = b.dataset.nav === navKey; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
     v.scrollTop = 0;
     (AFTER[cur.view] || (() => { }))(cur.params);
-    promo.show(cur.view + (cur.params.step || ""));
+    promo.show(cur.view + (cur.params.p || ""));
   }
 
   /* ---------------- sheet ---------------- */
@@ -218,364 +217,201 @@
   }
 
   /* =========================================================
-     VIEWS
+     VIEWS – V2.0
      ========================================================= */
   const VIEWS = {}, AFTER = {};
-  const bulb = `<svg viewBox="0 0 120 120" aria-hidden="true"><path class="draw" d="M60 18c-18 0-32 14-32 31 0 12 6 20 13 27 4 4 6 8 6 13v5h26v-5c0-5 2-9 6-13 7-7 13-15 13-27 0-17-14-31-32-31z"/><path class="draw" d="M48 100h24M51 108h18M52 60l8 10 8-10"/><path class="draw spark" d="M60 4v6M98 18l-5 5M22 18l5 5M110 50h-6M10 50h6"/></svg>`;
+  const typeIcon = id => (I.type(id) || {}).ic || "sparkles";
 
   VIEWS.home = () => {
     const hasDraft = D.a.idea && D.a.idea.trim();
     return `<div class="welcome">
-      <div class="hero-art"><img class="app-hero" src="img/app-icon.webp" alt="Prompt Builder app icon" width="132" height="132"></div>
-      <h1>PWA App Idea to Prompt Builder</h1>
-      <p class="lead">Answer a few short questions and get a complete, structured AI prompt for building your Android app. Then finish it in Gemini, ChatGPT or Claude.</p>
-      <p style="text-align:center"><span class="privacy-badge">${ic("lock")} Works offline · your data stays on this phone</span></p>
+      <div class="hero-art"><img class="app-hero" src="img/app-icon.webp" alt="" width="112" height="112"></div>
+      <h1>From idea to a professional build prompt</h1>
+      <p class="lead">Describe your app, game or website. Answer the questions that fit it. Get a complete prompt for Claude, ChatGPT, Gemini or any AI that builds apps.</p>
       <div class="grid">
-        <button class="tile hero flip" data-act="newPrompt">${ic("sparkles", "ti3d")}<div><b>New prompt</b><br><span>Idea → 14-section prompt in about 3 minutes</span></div></button>
-        ${hasDraft ? `<button class="tile flip" data-act="continue" style="grid-column:1/-1">${ic("pencil", "ti3d")}<b>Continue draft</b><span>${esc(D.a.appName || D.a.idea).slice(0, 70)}</span></button>` : ""}
-        <button class="tile flip" data-go="samples" style="animation-delay:40ms">${ic("books", "ti3d")}<b>5 samples</b><span>Finished prompts to learn from</span></button>
-        <button class="tile flip" data-go="name" style="animation-delay:80ms">${ic("search", "ti3d")}<b>Name & Market Check</b><span>Is your app name crowded on Google Play?</span></button>
-        <button class="tile flip" data-go="coach" style="animation-delay:120ms">${ic("chat", "ti3d")}<b>Prompt Coach</b><span>Ask about PWAs, prompts, Google Play</span></button>
-        <button class="tile flip" data-go="history" style="animation-delay:160ms">${ic("saved", "ti3d")}<b>Saved Prompts</b><span>${H.length} saved prompt${H.length === 1 ? "" : "s"}</span></button>
-        <button class="tile flip" data-act="surpriseStart" style="animation-delay:200ms">${ic("dice", "ti3d")}<b>Surprise me</b><span>Start from a random app idea</span></button>
-        <button class="tile flip" data-go="settings" style="animation-delay:240ms">${ic("gear", "ti3d")}<b>Settings</b><span>AI target, length, theme, Gemini key</span></button>
-      </div></div>`;
+        <button class="tile hero flip" data-act="newPrompt">${ic("sparkles", "ti3d")}<div><b>Create a prompt</b><br><span>About 5 minutes, with suggestions for every answer</span></div></button>
+        ${hasDraft ? `<button class="tile flip wide" data-act="continue">${ic("pencil", "ti3d")}<b>Continue</b><span>${esc(D.a.name || D.a.idea).slice(0, 70)}</span></button>` : ""}
+        <button class="tile flip" data-go="samples">${ic("books", "ti3d")}<b>Examples</b><span>5 finished prompts</span></button>
+        <button class="tile flip" data-go="history">${ic("saved", "ti3d")}<b>Saved Prompts</b><span>${H.length} saved</span></button>
+        <button class="tile flip" data-go="name">${ic("search", "ti3d")}<b>Name & Market Check</b><span>Is the name still free?</span></button>
+        <button class="tile flip" data-go="coach">${ic("chat", "ti3d")}<b>Prompt Coach</b><span>Ask about apps and prompts</span></button>
+      </div>
+      <p class="center"><span class="privacy-badge">${ic("lock")} Works offline. Your answers stay on this device</span></p></div>`;
   };
 
-  VIEWS.samples = () => `<h2>Sample projects</h2><p class="muted">Tap a sample to see its full prompt. You can then edit the answers and make it yours.</p>
-    ${KB.samples.map((s, i) => `<button class="card tile flip" style="width:100%;min-height:0;margin-bottom:10px;animation-delay:${i * 50}ms" data-act="openSample" data-i="${i}">${ic(SAMPLE_IC[i] || "sparkles", "ti3d")}<b>${esc(s.title)}</b><span>${esc(s.a.idea)}</span></button>`).join("")}`;
-
-  /* ---------------- wizard ---------------- */
-  const STEPS = [
-    { id: "start", label: "Type", q: "What kind of app is it?", hint: "Pick a starter to pre-fill smart defaults, or skip this step.", type: "archetype" },
-    { id: "idea", label: "Idea", q: "What is your app idea?", hint: "One or two sentences. Example: A plant care app that reminds you to water each plant.", type: "text", field: "idea", ph: "A ... app that helps ... to ..." },
-    { id: "users", label: "For whom", q: "Who is it for?", hint: "Be specific. 'Busy parents who…' is better than 'everyone'.", type: "text", field: "users", ph: "busy parents who ...", sen: "users", show: v => ucf(v) + "." },
-    { id: "problem", label: "Problem", q: "What problem does it solve?", hint: "The pain your users feel today.", type: "text", field: "problem", ph: "They forget ... / It takes too long to ...", sen: "problem", show: v => ucf(v) + "." },
-    { id: "goal", label: "Goal & story", q: "What makes your app special?", hint: "These lines open the prompt. Leave a field empty to use the smart default shown in grey.", type: "goal" },
-    { id: "wow", label: "Wow", q: "What is the one wow feature?", hint: "The thing people will remember and tell friends about.", type: "text", field: "wow", ph: "Instant ... / One-tap ...", sen: "wow", show: v => ucf(v) + "." },
-    { id: "wowx", label: "Wow moment", q: "Describe the wow moment step by step", hint: "The best prompts describe the wow feature as a short scene in 2–4 parts. This is where the AI should put the most work.", type: "wowx" },
-    { id: "retention", label: "Comes back", q: "Why will people come back?", hint: "Finish the sentence 'People will come back because…'", type: "text", field: "retention", ph: "they get a gentle daily reminder", sen: "retention", show: v => "Because " + v + "." },
-    { id: "daily", label: "Daily comeback", q: "Which comeback features should it have?", hint: "All work offline and are calculated from the phone's date. The defaults fit your app type.", type: "daily" },
-    { id: "screens", label: "Screens", q: "Which screens does it have?", hint: "Smart suggestions are added for you. Tap ✕ to remove, or add your own. 4 to 8 screens is ideal.", type: "list", field: "screens" },
-    { id: "loop", label: "Core loop & rules", q: "What happens in one level or session?", hint: "The steps of one round, the rules of the model and a check example with exact numbers – the part that makes an AI build the logic correctly.", type: "loop" },
-    { id: "learn", label: "Learning", q: "Should the app teach something?", hint: "Educational apps and games get a learning method and quality rules for all texts.", type: "learn" },
-    { id: "levels", label: "Levels", q: "How are the levels organized?", hint: "Chapters (worlds or locations), one lesson per chapter, the rhythm inside each chapter and what comes after the last level.", type: "levels" },
-    { id: "online", label: "Online", q: "Any online extras?", hint: "Pick 'None – fully offline' for the simplest build.", type: "multi", field: "online", options: () => KB.onlineChips },
-    { id: "rules", label: "Hard rules", q: "Which hard rules must the AI follow?", hint: "Strict rules the future app must never break.", type: "multi", field: "rules", options: () => KB.ruleChips },
-    { id: "settings", label: "App settings", q: "Which settings should your app have?", hint: "These go into the 'Settings' section of your prompt.", type: "multi", field: "appSettings", options: s => [...new Set([...s.settings, ...KB.settingsChips])] },
-    { id: "content", label: "Content", q: "How much content will the app have?", hint: "Words, questions, items or levels – leave empty if it does not apply. The app warns if levels need more items than you have.", type: "content" },
-    { id: "audience", label: "Audience & Play", q: "Who is it for on Google Play?", hint: "Age group, final names and the Google Play category.", type: "audience" },
-    { id: "look", label: "Look & behavior", q: "How should it look and behave?", hint: "Theme, icons, animations, the phone Back button and offline use.", type: "look" },
-    { id: "release", label: "Release", q: "Where will you publish it?", hint: "Hosting, package ID and the ready-made blocks added to the end of your prompt.", type: "release" },
-    { id: "build", label: "Build plan & tests", q: "How should the AI build and test it?", hint: "Versions with a stop for your approval, and automatic tests before every delivery.", type: "build" },
-    { id: "icon", label: "Icon", q: "Which icons fit your app?", hint: "Pick a launcher icon idea and the small icons used inside the app. They go into the 'App icon & icons' section.", type: "icon" },
-    { id: "length", label: "Length", q: "How many sentences should the prompt have?", hint: "Each switched-on section gets at least one sentence. The bars show how the sentences are shared.", type: "length" },
-    { id: "target", label: "AI & style", q: "Which AI will use the prompt?", hint: "The prompt format adapts to the AI you choose.", type: "target" }
+  /* ---------------- examples ---------------- */
+  const SAMPLES = [
+    { t: "Business game", ic: "game", name: "Corner Shop", idea: "A business game where the player runs a small corner shop, sets prices and learns how supply and demand work", ans: { levels: 60, lesson: "pricing" } },
+    { t: "Plant care app", ic: "plant", name: "Leafy", idea: "An app that reminds me to water my plants, with a photo and a care history for each plant", ans: {} },
+    { t: "Price calculator", ic: "briefcase", name: "Fair Price", idea: "A price calculator for people who sell handmade products online. It includes material, time and shop fees and shows the real profit", ans: { money: "US dollars. No sales tax. The user can change fees" } },
+    { t: "Language flashcards", ic: "speak", name: "Ten Words", idea: "Flashcards for learning Spanish words, about 10 minutes a day, with my own word lists", ans: { lsub: "Spanish words that the user adds, with a translation and one example sentence" } },
+    { t: "Business website", ic: "globe", name: "Miller Bike Repair", idea: "A website for a small bicycle repair shop, so that people see the services and call", ans: { want: "Call the shop", facts: "Miller Bike Repair (invented example)\nRepairs for all bicycles, also e-bikes\nMost repairs are ready on the next working day", seo: "bike repair near me" } }
   ];
+  VIEWS.samples = () => `<h2>Examples</h2><p class="muted">Open one to read the full prompt. You can change every answer and make it your own.</p>
+    ${SAMPLES.map((s, i) => `<button class="card tile flip sample" style="animation-delay:${i * 50}ms" data-act="openSample" data-i="${i}">${ic(s.ic, "ti3d")}<b>${esc(s.t)}</b><span>${esc(s.idea)}</span></button>`).join("")}`;
+
+  /* ---------------- interview ---------------- */
   let lastProg = 0;
-  const stepValue = (st, A) => {
-    if (st.type === "archetype") return (Engine.archetype(A.archetype) || {}).label || "";
-    if (st.type === "text") return A[st.field] || "";
-    if (st.type === "list" || st.type === "multi") return (A[st.field] || []).length ? (A[st.field] || []).length + " chosen" : "";
-    if (st.type === "length") return (S.style || "spec") === "spec" ? "Full spec" : A.sentences + " sentences";
-    if (st.type === "target") return (KB.models.find(m => m.id === S.model) || {}).label || "";
-    if (st.type === "icon") return (A.project || {}).ownIcon ? "my own" : A.icon ? "chosen" : "";
-    const P = A.project || {};
-    if (st.type === "content") return P.items ? P.items + " items" : "";
-    if (st.type === "audience") return P.age ? (KB.ages.find(x => x[0] === P.age) || [0, ""])[1].split(" ")[0] : "";
-    if (st.type === "look") return P.theme ? P.theme : "";
-    if (st.type === "release") return P.repo || "";
-    const X = A.spec || {};
-    if (st.type === "goal") return X.diff ? "set" : "";
-    if (st.type === "wowx") return (X.wowSteps || []).length ? X.wowSteps.length + " parts" : "";
-    if (st.type === "daily") return (X.daily || []).length ? X.daily.length + " chosen" : "";
-    if (st.type === "loop") return (X.modelRules || []).length ? X.modelRules.length + " rules" : "";
-    if (st.type === "learn") return X.learnOn === false ? "off" : X.learnOn ? "on" : "";
-    if (st.type === "levels") return X.chapters ? X.chapters + " chapters" : "";
-    if (st.type === "build") return (X.versions || "") ? "set" : "";
-    return "";
+  const pageIx = id => Math.max(0, I.pages(D.a).findIndex(p => p.id === id));
+  const filled = x => Array.isArray(x) ? x.length > 0 : String(x == null ? "" : x).trim() !== "";
+  const pageDone = p => p.id === "idea" ? !!D.a.idea.trim() : p.id === "type" ? !!D.a.type : !!(D.seen || {})[p.id];
+  const tagOf = q => q.extra || ["yes", "one", "many", "num"].includes(q.kind) ? "" : I.mine(D.a, q.id) ? `<span class="tag mine">Your answer</span>` : filled(I.val(D.a, q.id)) ? `<span class="tag">Suggestion</span>` : "";
+  function control(q) {
+    const a = D.a, val = I.val(a, q.id), ph = attr(I.text(q, "ph", a)), id = "q-" + q.id;
+    if (q.kind === "yes") return `<div class="seg" role="group" aria-labelledby="l-${q.id}"><button class="${val ? "" : "on"}" aria-pressed="${!val}" data-act="setA" data-q="${q.id}" data-v="0">No</button><button class="${val ? "on" : ""}" aria-pressed="${!!val}" data-act="setA" data-q="${q.id}" data-v="1">Yes</button></div>`;
+    if (q.kind === "one" || q.kind === "many") return `<div class="picks" role="group" aria-labelledby="l-${q.id}">${I.opts(a, q).map(([v, l, d]) => { const on = q.kind === "one" ? val === v : (val || []).includes(v); return `<button class="pick ${on ? "on" : ""}" aria-pressed="${on}" data-act="${q.kind === "one" ? "setA" : "togA"}" data-q="${q.id}" data-v="${attr(v)}"><b>${esc(l)}</b>${d ? `<small>${esc(d)}</small>` : ""}</button>`; }).join("")}</div>`;
+    if (q.kind === "num") return `<input id="${id}" class="num-in" type="number" min="0" inputmode="numeric" data-ans="${q.id}" value="${attr(val)}" placeholder="${ph}">`;
+    if (q.kind === "text") { const t = String(val || ""); return t.length > 44 || !["pkg", "mail", "host", "brand", "url"].some(x => q.id.toLowerCase().includes(x)) ? `<textarea id="${id}" class="auto one" rows="1" data-ans="${q.id}" placeholder="${ph}">${esc(t)}</textarea>` : `<input id="${id}" type="text" data-ans="${q.id}" value="${attr(t)}" placeholder="${ph}" autocapitalize="none">`; }
+    return `<textarea id="${id}" class="auto" rows="3" data-ans="${q.id}" placeholder="${ph}">${esc(val || "")}</textarea>`;
+  }
+  function savedFor(q) {
+    if (!q.prof || filled(I.val(D.a, q.id)) || !(S.prof || {})[q.prof]) return "";
+    const p = S.prof[q.prof], v = q.make ? q.make(p, D.a) : p;
+    return `<button class="chip" data-act="useProf" data-q="${q.id}" data-v="${attr(v)}">Use my details: ${esc(v.split("\n")[0].slice(0, 44))}${v.includes("\n") ? " …" : ""}</button>`;
+  }
+  function question(q) {
+    const a = D.a, val = I.val(a, q.id), txt = q.kind === "text" || q.kind === "list" || q.kind === "area";
+    const sug = q.sug ? (I.text(q, "sug", a) || []).filter(x => x && x !== val) : [], ai = ((D.sug || {})[q.id] || []).filter(x => x !== val);
+    const help = I.text(q, "help", a), canAI = S.geminiKey && txt && !q.prof && !["brandUrl", "stripUrl", "colors", "lang"].includes(q.id);
+    return `<section class="card qq ${q.extra ? "extra" : ""}" id="card-${q.id}"><div class="qq-h"><h3 id="l-${q.id}">${txt || q.kind === "num" ? `<label for="q-${q.id}">${esc(I.text(q, "q", a))}</label>` : esc(I.text(q, "q", a))}</h3>${tagOf(q)}</div>
+      ${help ? `<p class="hint">${esc(help)}</p>` : ""}${control(q)}
+      ${savedFor(q) ? `<div class="chips">${savedFor(q)}</div>` : ""}
+      ${sug.length || ai.length ? `<div class="sugs">${[...ai, ...sug].slice(0, 12).map((c, k) => `<button class="sug ${k < ai.length ? "ai" : ""}" data-act="useSug" data-q="${q.id}" data-v="${attr(c)}">${k < ai.length ? ic("robot", "sm") : ic("bulb", "sm")}<span>${esc(ucf(c))}</span></button>`).join("")}</div>` : ""}
+      ${canAI || (txt && I.mine(a, q.id) && filled(I.def(a, q)) && I.def(a, q) !== val) ? `<div class="btn-row tight">${canAI ? `<button class="btn small ghost" data-act="aiSug" data-q="${q.id}">${ic("robot", "sm")} Suggest with Gemini</button>` : ""}${I.mine(a, q.id) && filled(I.def(a, q)) && I.def(a, q) !== val ? `<button class="btn small ghost" data-act="resetA" data-q="${q.id}">Back to the suggestion</button>` : ""}</div>` : ""}</section>`;
+  }
+  const PAGE_INTRO = {
+    "q-people": "Suggestions are already filled in. Keep what fits, and change the rest.",
+    "q-core": "This part decides how good the result will be. Take your time here.",
+    "q-extras": "Nothing on this page gets into your prompt unless you choose Yes.",
+    "q-finish": "Last step: how the AI should work with you."
   };
   VIEWS.wizard = p => {
-    const i = Math.min(Math.max(p.step || 0, 0), STEPS.length - 1); D.step = i; saveD();
-    const st = STEPS[i], A = D.a, sug = Engine.suggest(A), SEN = Engine.sentences(A);
-    if (st.type === "list" && !A.screens.length) { A.screens = sug.screens.slice(0, 7); saveD(); }
-    let prefilled = false;
-    if (st.type === "text" && st.sen && !(A[st.field] || "").trim()) { const first = SEN[st.sen][0]; if (first) { A[st.field] = first; prefilled = true; saveD(); } }
-    const ICS = st.type === "icon" ? Engine.icons(A) : null;
-    if (ICS && !A.icon && !(A.project || {}).ownIcon) { A.icon = ICS.launcher[0]; prefilled = true; saveD(); }
-    if (ICS && !(A.icons || []).length) { A.icons = ICS.symbols.slice(0, 10).map(x => x.sym); saveD(); }
-    if (st.id === "online" && !A.online.length && sug.online.length) { A.online = sug.online.slice(0, 2); saveD(); }
-    if (st.id === "settings" && !A.appSettings.length) { A.appSettings = sug.settings.slice(0, 6); saveD(); }
-    const frac = (i + 1) / STEPS.length;
-    const prog = S.progress === "dots" ? `<div class="dots">${STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>` : S.progress === "numeric" ? "" : `<div class="bar"><i id="pbar" style="transform:scaleX(${lastProg})"></i></div>`;
-    const choices = STEPS.map((s, k) => { const v = stepValue(s, A); return v || k === i ? `<button class="chip ${k === i ? "cur" : ""}" data-act="gostep" data-i="${k}">${esc(s.label)}${v ? ": " + esc(String(v).slice(0, 28)) : ""}</button>` : ""; }).join("");
-    let body = `<div class="q">${esc(st.q)}</div><div class="hint">${esc(st.hint)}</div>${prefilled ? `<div class="detected">${ic("brain")} Smart suggestion filled in for you – edit it or tap another one below.</div>` : ""}`;
-    if (st.type === "archetype") {
-      body += `<div class="grid">${KB.archetypes.map((a, k) => `<button class="tile flip ${A.archetype === a.id ? "hero" : ""}" style="animation-delay:${k * 35}ms;${A.archetype === a.id ? "grid-column:auto;flex-direction:column;align-items:flex-start" : ""}" data-act="pickArch" data-id="${a.id}">${ic(ARCH_IC[a.id], "ti3d")}<b>${esc(a.label)}</b><span>${esc(a.idea)}</span></button>`).join("")}</div>`;
-    } else if (st.type === "text") {
-      if (st.field === "idea") body += `<label class="lbl" for="f-name">App name (optional)</label><input id="f-name" type="text" data-field="appName" value="${attr(A.appName)}" placeholder="My App Name" maxlength="60"><div class="counter" id="name-count"></div>`;
-      if (st.field === "idea") body += `<label class="lbl" for="f-idea">Idea</label>`;
-      body += `<textarea id="f-${st.field}" data-field="${st.field}" placeholder="${attr(st.ph)}" spellcheck="true" autocapitalize="sentences">${esc(A[st.field] || "")}</textarea>`;
-      if (st.field === "idea") body += `<div class="btn-row"><button class="btn small" data-act="surprise">${ic("dice")} Surprise me</button><button class="btn small" data-act="cleanField" data-field="idea">${ic("check")} Quick fix spelling</button></div><div id="detected" class="detected"></div>`;
-      const list = st.sen ? SEN[st.sen] : SEN.idea; const show = st.show || (v => v + ".");
-      const ai = (D.aiSug || {})[st.field] || [];
-      if (S.geminiKey) body += `<div class="btn-row"><button class="btn small" data-act="aiSug" data-field="${st.field}">${ic("robot")} ${ai.length ? "New" : "Get"} 10 AI suggestions (Gemini)</button></div>`;
-      if (ai.length) body += `<div class="small muted">Gemini suggestions:</div><div class="sugs">${ai.map((c, k) => `<button class="sug ai ${A[st.field] === c ? "on" : ""}" style="animation-delay:${k * 40}ms" data-act="setField" data-field="${st.field}" data-val="${attr(c)}">${ic("robot", "sm")}<span>${esc(show(c))}</span></button>`).join("")}</div>`;
-      body += `<div class="small muted" style="margin-top:12px">${st.field === "idea" ? "Example ideas for this app type" : "Smart suggestions for your idea"} – tap to use:</div><div class="sugs">${list.map((c, k) => `<button class="sug ${A[st.field] === c ? "on" : ""}" style="animation-delay:${k * 40}ms" data-act="setField" data-field="${st.field}" data-val="${attr(c)}">${ic(k % 2 ? "sparkles" : "bulb", "sm")}<span>${esc(show(c))}</span></button>`).join("")}</div>`;
-    } else if (st.type === "list") {
-      const sd = n => { const d = KB.screenDesc[n.toLowerCase()]; return d ? "The " + n + " screen " + d + "." : "A screen for " + n.toLowerCase() + " with one clear main action."; };
-      body += `<div class="opts">${A.screens.map((s, k) => `<div class="opt on"><span class="num badge none">${k + 1}</span><span class="grow"><b>${esc(s)}</b><small>${esc(sd(s))}</small></span><button class="icon-btn" data-act="rmScreen" data-i="${k}" aria-label="Remove ${attr(s)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
-        <p class="small muted">${A.screens.length} screen${A.screens.length === 1 ? "" : "s"} selected.</p>
-        <div class="add-row"><input id="add-screen" type="text" placeholder="Add a screen, for example Profile"><button class="btn" data-act="addScreenInput">Add</button></div>
-        <div class="small muted" style="margin-top:12px">Smart suggestions – tap to add:</div><div class="opts">${[...new Set([...sug.screens, ...Engine.detect(A.idea).flatMap(p => p.s), "Onboarding", "Search", "Favorites", "History", "Statistics", "Calendar", "Reminders", "Achievements", "Tips", "Profile", "Help", "Backup"])].slice(0, 16).filter(s => !A.screens.includes(s)).map(s => `<button class="opt" data-act="addScreen" data-val="${attr(s)}"><span class="box">+</span><span><b>${esc(s)}</b><small>${esc(sd(s))}</small></span></button>`).join("")}</div>`;
-    } else if (st.type === "multi") {
-      const opts = [...new Set([...st.options(sug), ...(A[st.field] || [])])];
-      const flagged = Engine.conflicts(A, S).filter(c => c.step === st.id).length > 0;
-      const dmap = st.id === "online" ? KB.onlineDesc : st.id === "rules" ? KB.ruleDesc : KB.settingsDesc;
-      body += `<div class="opts">${opts.map(o => { const on = (A[st.field] || []).includes(o); const d = dmap[o] || (st.id === "settings" ? "Lets the user change " + o.toLowerCase() + "." : "Your own item – added to the prompt as written."); return `<button class="opt ${on ? "on" : ""} ${flagged && on ? "flag" : ""}" data-act="toggleMulti" data-field="${st.field}" data-val="${attr(o)}" aria-pressed="${on}"><span class="box"></span><span><b>${esc(o)}</b><small>${esc(d)}</small></span></button>`; }).join("")}</div>
-        <div class="add-row"><input id="add-multi" type="text" placeholder="Add your own"><button class="btn" data-act="addMulti" data-field="${st.field}">Add</button></div>`;
-      if (st.id === "online" && sug.online.length) body += `<p class="small muted">The smart engine suggests: ${esc(sug.online.join(", "))}.</p>`;
-      if (flagged) body += `<div class="card conflict"><span class="t">${ic("warning")} Conflict:</span> ${Engine.conflicts(A, S).filter(c => c.step === st.id).map(c => esc(c.msg)).join("<br>")}</div>`;
-    } else if (st.type === "length" && (S.style || "spec") === "spec") {
-      body += styleSwitch() + `<p class="small muted">The Full spec is a complete design document, like a prompt written by an expert. Its length follows your answers (usually 1,500–3,500 words), so there is no sentence count.</p>`;
-    } else if (st.type === "length") {
-      const min = Engine.enabledSections(S).length;
-      body += styleSwitch();
-      body += `<div class="row"><input id="f-sent" class="grow" type="range" min="${min}" max="60" value="${Math.min(60, Math.max(min, A.sentences))}"><input id="f-sent-n" type="number" min="${min}" max="100" value="${A.sentences}" style="width:96px" inputmode="numeric"></div>
-        <div class="chips">${[["Short", min], ["Standard", 20], ["Detailed", 30], ["Full spec", 45]].map(([l, n]) => `<button class="chip ${A.sentences == n ? "on" : ""}" data-act="setSent" data-n="${n}">${l} · ${n}</button>`).join("")}</div>
-        <p class="small muted">Minimum is ${min} (one per switched-on section). Role and final-check lines are added outside the count.</p>
-        <div id="budget" class="budget"></div>
-        <details class="adv"><summary>Adjust section weights</summary><p class="small muted">Give important sections more sentences. 1 = normal.</p>
-        ${Engine.enabledSections(S).map(([id, l]) => `<div class="brow"><span>${esc(l)}</span><input type="range" min="0.5" max="4" step="0.5" data-weight="${id}" value="${(S.budget || {})[id] || ({ screens: 3, steps: 3, rules: 2.5 }[id] || 1)}"><span class="num" id="w-${id}">${(S.budget || {})[id] || ({ screens: 3, steps: 3, rules: 2.5 }[id] || 1)}</span></div>`).join("")}
-        <div class="btn-row"><button class="btn small" data-act="resetWeights">Reset weights</button></div></details>`;
-    } else if (st.type === "icon") {
-      const own = !!A.project.ownIcon;
-      body += `<label class="lbl">Do you already have an app icon?</label><div class="seg"><button class="${own ? "on" : ""}" data-act="setP" data-k="ownIcon" data-v="1">Yes – I will attach it</button><button class="${!own ? "on" : ""}" data-act="setP" data-k="ownIcon" data-v="0">No – describe it for me</button></div>`;
-      if (own) body += `<p class="small muted" style="margin-top:10px">The prompt will say "Use the attached app icon" and will not invent a design. Remember to attach your icon file when you paste the prompt.</p><label class="lbl" for="p-iconDesc">What does it show? (optional)</label><input id="p-iconDesc" type="text" data-pfield="iconDesc" value="${attr(A.project.iconDesc)}" placeholder="silver coin with a gold briefcase and the word BINGO">`;
-      else body += `<div class="small muted" style="margin-top:10px">Launcher icon ideas – tap to use, or write your own:</div>
-        <div class="sugs">${ICS.launcher.map((c, k) => `<button class="sug ${A.icon === c ? "on" : ""}" data-act="setField" data-field="icon" data-val="${attr(c)}">${ic(["palette", "art", "magic"][k] || "palette", "sm")}<span>${esc(ucf(c))}.</span></button>`).join("")}</div>
-        <textarea id="f-icon" data-field="icon" style="min-height:80px">${esc(A.icon || "")}</textarea>`;
-      body += `
-        <div class="small muted" style="margin-top:12px">Icons inside the app (Material Symbols names, free from Google Fonts):</div>
-        <div class="chips">${[...new Set([...(A.icons || []), ...ICS.symbols.map(x => x.sym)])].map(sym => { const on = (A.icons || []).includes(sym); const e = KB.symEmoji[sym] || (KB.iconBank.find(b => b.sym === sym) || {}).e || "◻️"; return `<button class="chip ${on ? "on" : ""}" data-act="toggleIcon" data-val="${attr(sym)}" aria-pressed="${on}">${e} ${esc(sym)}</button>`; }).join("")}</div>
-        <details class="adv"><summary>Browse the icon bank (${KB.iconBank.length} icons)</summary><div class="chips">${KB.iconBank.map(b => { const on = (A.icons || []).includes(b.sym); return `<button class="chip ${on ? "on" : ""}" data-act="toggleIcon" data-val="${attr(b.sym)}" title="${attr(b.launch)}">${b.e} ${esc(b.sym)}</button>`; }).join("")}</div>
-        <p class="small muted">Tap an icon to add it to your app. Hover or long-press to see its launcher icon idea.</p></details>`;
-    } else if (["goal", "wowx", "daily", "loop", "learn", "levels", "build"].includes(st.type)) {
-      body += specStepBody(st.type, A);
-    } else if (st.type === "content") {
-      const P = A.project;
-      body += `<div class="grid3"><div><label class="lbl" for="p-items">Items in the bank</label><input id="p-items" type="number" inputmode="numeric" min="0" data-pfield="items" value="${attr(P.items)}" placeholder="650"></div>
-        <div><label class="lbl" for="p-levels">Levels</label><input id="p-levels" type="number" inputmode="numeric" min="0" data-pfield="levels" value="${attr(P.levels)}" placeholder="100"></div>
-        <div><label class="lbl" for="p-per">Items per level</label><input id="p-per" type="number" inputmode="numeric" min="0" data-pfield="perLevel" value="${attr(P.perLevel)}" placeholder="9"></div></div>
-        <div id="cc-warn">${ccWarn()}</div>
-        <label class="lbl">Where does the content come from?</label>
-        <div class="opts">${[["ai", "Written by the AI", "The AI that builds the app writes the words, questions or items."], ["file", "Supplied by me in a file", "You will give a list (text, CSV or JSON); the app loads it from data.json."], ["web", "Loaded from a website", "The app downloads the content and keeps a copy for offline use."]].map(([v, l, d]) => `<button class="opt ${P.source === v ? "on" : ""}" data-act="setP" data-k="source" data-v="${v}"><span class="box"></span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
-    } else if (st.type === "audience") {
-      const P = A.project; const sc = Engine.suggestCategory(A); const cat = P.category || sc.cat;
-      body += `<label class="lbl">Age group</label><div class="opts">${KB.ages.map(([v, l]) => `<button class="opt ${P.age === v ? "on" : ""}" data-act="setP" data-k="age" data-v="${v}"><span class="box"></span><span><b>${esc(l)}</b>${v === "kids" ? `<small>Brings Google Play Families policy rules (no ads to children, careful data handling).</small>` : v === "13" ? `<small>Recommended for most apps; avoid adult products in the product strip.</small>` : ""}</span></button>`).join("")}</div>
-        <label class="lbl" for="f-name2">Final app name (Google Play, max 30)</label><input id="f-name2" type="text" data-field="appName" value="${attr(A.appName)}" maxlength="60"><div class="counter ${A.appName.length > 30 ? "bad" : ""}" id="name-count2">${A.appName.length} / 30</div>
-        <label class="lbl" for="p-launch">Launcher name under the icon (12–14 max)</label><div class="row"><input id="p-launch" class="grow" type="text" data-pfield="launcher" value="${attr(P.launcher)}" maxlength="30" placeholder="${attr(launcherGuess())}"><button class="btn small" data-act="launchSuggest">Suggest</button></div><div class="counter ${P.launcher.length > 14 ? "bad" : ""}" id="launch-count">${P.launcher.length} / 14</div>
-        <label class="lbl" for="p-cat">Google Play category</label><select id="p-cat" data-pselect="category">${Object.entries(KB.playCats).map(([g, arr]) => `<optgroup label="${g}">${arr.map(c => { const v = g + " · " + c; return `<option value="${attr(v)}" ${cat === v ? "selected" : ""}>${esc(g + " – " + c)}${v === sc.cat ? " (suggested)" : ""}</option>`; }).join("")}</optgroup>`).join("")}</select>
-        <label class="lbl" for="p-catr">Why this category</label><textarea id="p-catr" data-pfield="catReason" style="min-height:70px" placeholder="${attr(KB.catReason[cat] || sc.reason)}">${esc(P.catReason)}</textarea>`;
-    } else if (st.type === "look") {
-      const P = A.project; const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(P[k]) === v ? "on" : ""}" data-act="setP" data-k="${k}" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
-      body += `<label class="lbl">Theme</label>${seg("theme", [["light", "Light"], ["dark", "Dark"], ["both", "Both"]])}
-        <label class="lbl" for="p-bg">Background style (optional)</label><input id="p-bg" type="text" data-pfield="bg" value="${attr(P.bg)}" placeholder="silver with a moving shine every 5 seconds">
-        <label class="lbl">Icons</label>${seg("icons3d", [["true", "3D icons"], ["false", "Flat icons"]])}
-        <label class="lbl">Animated app icon on the main screen</label>${seg("animIcon", [["true", "Yes"], ["false", "No"]])}
-        <label class="lbl">Animations</label>${seg("anim", [["always", "Always on"], ["switch", "With an on/off switch"]])}
-        <label class="lbl">Phone Back button</label>${seg("back", [["inside", "Go back inside the app"], ["ask", "Also ask before leaving a game"]])}
-        <label class="lbl">Must it work without internet?</label>${seg("offline", [["yes", "Yes, fully"], ["partly", "Partly"], ["no", "No"]])}`;
-    } else if (st.type === "release") {
-      const P = A.project; const pub = Object.assign({}, KB.pubDefault, S.pub || {}); const repo = Engine.slug(P.repo || A.appName); const pkg = P.pkg || (pub.pkg + "." + repo.replace(/-/g, ""));
-      body += `<label class="lbl" for="p-repo">GitHub repository name</label><input id="p-repo" type="text" data-pfield="repo" value="${attr(P.repo)}" placeholder="${attr(repo)}"><p class="small muted" id="repo-prev">Address: https://${esc(pub.repoBase)}/${esc(repo)}/</p>
-        <label class="lbl" for="p-pkg">Package ID</label><input id="p-pkg" type="text" data-pfield="pkg" value="${attr(P.pkg)}" placeholder="${attr(pkg)}">
-        <p class="small muted">The prompt reminds you to add its fingerprint to the shared assetlinks.json without removing your other apps.</p>
-        <label class="lbl">Ready-made blocks added to the end of the prompt</label>
-        <div class="opts">${[["hp", pub.brand + " block", "Logo link to " + pub.products + " and a product strip on every screen (products that fit the audience)."], ["play", "Google Play release", "Privacy policy (" + pub.email + "), store listing, 512 icon, 1024×500 graphic, 7 screenshots, rating & data safety answers."], ["pwab", "PWABuilder package", "Package ID, names, version, portrait, 'Enable site settings shortcut', notification delegation."], ["test", "Testing", "Ask for a test table: Test 1, Test 2, Test 3…"]].map(([k, l, d]) => { const on = P.blocks[k] !== false; return `<button class="opt ${on ? "on" : ""}" data-act="toggleBlock" data-k="${k}"><span class="box"></span><span><b>${esc(l)}</b><small>${esc(d)}</small></span></button>`; }).join("")}</div>
-        <label class="lbl">Links to my other apps (only apps live on Google Play)</label>
-        <div class="opts">${liveAppNames().map(n => { const on = (P.links || []).includes(n); return `<button class="opt ${on ? "on" : ""}" data-act="toggleLink" data-n="${attr(n)}"><span class="box"></span><span><b>${esc(n)}</b></span></button>`; }).join("") || `<p class="small muted">Add your live apps in Settings → Publisher details.</p>`}</div>
-        ${Engine.hasPromo(A) ? `<div class="note">Because of the product strip, the prompt adds: "Play Console: answer YES to Contains ads (house ads)".</div>` : ""}`;
-    } else if (st.type === "target") {
-      body += `<div class="chips">${KB.models.map(m => `<button class="chip ${S.model === m.id ? "on" : ""}" data-act="setSetting" data-key="model" data-val="${m.id}">${esc(m.label)}</button>`).join("")}</div>
-        <label class="lbl" for="t-fmt">Output format</label><select id="t-fmt" data-set="format">${KB.formats.map(([v, l]) => `<option value="${v}" ${S.format === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-        <label class="lbl" for="t-tone">Technical depth / tone</label><select id="t-tone" data-set="tone">${KB.tones.map(([v, l]) => `<option value="${v}" ${S.tone === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-        <label class="lbl" for="t-fw">Prompt framework</label><select id="t-fw" data-set="framework">${KB.frameworks.map(([v, l]) => `<option value="${v}" ${S.framework === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    const a = D.a, P = I.pages(a), i = pageIx(p.p || D.page), pg = P[i]; D.page = pg.id; const total = a.type ? P.length : 9;
+    let body = "";
+    if (pg.id === "idea") {
+      body = `<h2 class="q">What do you want to create?</h2>
+        <section class="card qq"><div class="qq-h"><h3><label for="i-idea">Describe it in your own words</label></h3></div><p class="hint">Say what it does and for whom. Two or three sentences are ideal.</p>
+          <textarea id="i-idea" class="auto" rows="4" data-own="idea" placeholder="An app that … It helps … The most important thing is …">${esc(a.idea)}</textarea></section>
+        <section class="card qq"><div class="qq-h"><h3><label for="i-name">Name</label></h3><span class="tag">Optional</span></div><input id="i-name" type="text" data-own="name" maxlength="60" value="${attr(a.name)}" placeholder="You can add it later"><div class="counter" id="name-count"></div></section>
+        <p class="small muted">No idea yet? Start with one of these:</p>
+        <div class="chips">${I.types.slice(0, 13).map(t => `<button class="chip" data-act="exIdea" data-id="${t.id}">${ic(t.ic, "sm")} ${esc(t.n)}</button>`).join("")}</div>`;
+    } else if (pg.id === "type") {
+      const t = I.type(a.type), b = I.topic(a.topic), alt = BANK2.topics.filter(x => x.t === a.type);
+      const facts = b ? `It knows ${b.f.length} main steps, ${b.r.length} rules, ${b.s.length} screens and a check example for this kind of project.` : a.type === "game" ? "The next pages ask about rounds, rules, controls and levels." : "The next questions fit this kind. Because the subject is special, your own answers matter most.";
+      body = `<h2 class="q">What kind is it?</h2><p class="hint">All further questions depend on this choice.</p>
+        ${t ? `<section class="card found">${ic(t.ic, "ti3d")}<div><b>${esc(t.n)}${b && b.n ? " · " + esc(b.n) : a.type === "game" ? " · " + esc(I.G(a).n) : ""}</b><p class="small muted">${esc(facts)}</p></div></section>` : ""}
+        ${alt.length && !["booking", "community", "assistant", "website"].includes(a.type) ? `<label class="lbl" for="i-topic">Closest know-how in the data bank</label><select id="i-topic" data-own="topic"><option value="">None of these, my idea is different</option>${alt.map(x => `<option value="${x.id}" ${x.id === a.topic ? "selected" : ""}>${esc(ucf(x.n))}</option>`).join("")}</select>` : ""}
+        <p class="lbl">Change the kind</p><div class="types">${I.types.map(x => `<button class="type ${x.id === a.type ? "on" : ""}" aria-pressed="${x.id === a.type}" data-act="setType" data-id="${x.id}">${ic(x.ic, "ti3d")}<b>${esc(x.n)}</b><small>${esc(x.d)}</small></button>`).join("")}</div>`;
+    } else {
+      const qs = I.page(a, pg.g);
+      body = `<h2 class="q">${esc(pg.t)}</h2>${PAGE_INTRO[pg.id] ? `<p class="hint">${esc(PAGE_INTRO[pg.id])}</p>` : ""}${qs.map(question).join("")}`;
     }
-    const last = i === STEPS.length - 1;
-    return `<div class="progress">${prog}<div class="step-meta"><span class="num">Step ${i + 1} of ${STEPS.length}</span><span class="meta-opt"><button class="linkish" data-act="preview">${ic("eye", "sm")} Preview choices</button></span></div><div class="choice-bar">${choices}</div></div>
+    const last = i === P.length - 1 && a.type;
+    return `<div class="progress"><div class="bar"><i id="pbar" style="transform:scaleX(${lastProg})"></i></div><div class="step-meta"><span class="num">${i + 1} of ${total}</span><button class="linkish" data-act="preview">All answers</button></div>
+        ${a.type && i > 0 ? `<div class="choice-bar">${P.map(x => `<button class="chip ${x.id === pg.id ? "cur" : ""}" data-act="goPage" data-p="${x.id}">${pageDone(x) && x.id !== pg.id ? "✓ " : ""}${esc(x.t)}</button>`).join("")}</div>` : ""}</div>
       <div class="wstep">${body}</div>
-      <div class="sticky-actions">${i > 0 ? `<button class="btn" data-act="prevStep">‹ Back</button>` : `<button class="btn" data-go-home>Home</button>`}<button class="btn primary" data-act="nextStep">${last ? "Check & build ›" : "Next ›"}</button></div>`;
+      <div class="sticky-actions">${i ? `<button class="btn" data-act="prevStep">Back</button>` : ""}<button class="btn primary" data-act="nextStep">${last ? "Check my prompt" : "Next"}</button></div>`;
   };
-  AFTER.wizard = p => {
-    const i = D.step, frac = (i + 1) / STEPS.length;
-    const pb = $("#pbar"); if (pb) requestAnimationFrame(() => requestAnimationFrame(() => { pb.style.transform = `scaleX(${frac})`; }));
-    lastProg = frac;
-    const st = STEPS[i];
-    if (st.field === "idea") { updateDetected(); updateNameCount(); }
-    if (st.type === "length") { drawBudget(); }
-    const cb = document.querySelector(".choice-bar .cur"); if (cb) cb.scrollIntoView({ inline: "center", block: "nearest" });
+  const grow = t => { t.style.height = "auto"; t.style.height = Math.min(520, t.scrollHeight + 2) + "px"; };
+  AFTER.wizard = () => {
+    const P = I.pages(D.a), f = (pageIx(D.page) + 1) / (D.a.type ? P.length : 9), pb = $("#pbar");
+    if (pb) requestAnimationFrame(() => requestAnimationFrame(() => { pb.style.transform = `scaleX(${f})`; })); lastProg = f;
+    document.querySelectorAll("textarea.auto").forEach(grow); updateNameCount(); saveD();
+    const cb = document.querySelector(".choice-bar .cur"); if (cb) { const bar = cb.parentElement; bar.scrollLeft = cb.offsetLeft - bar.clientWidth / 2 + cb.clientWidth / 2; }
   };
-  function updateDetected() {
-    const el = $("#detected"); if (!el) return;
-    const t = D.a.idea || ""; if (t.trim().length < 4) { el.innerHTML = `${ic("bulb")} Type your idea – the smart engine will detect features and suggest screens.`; return; }
-    const pats = Engine.detect(t), arch = Engine.archetype(D.a.archetype) || Engine.archetype(Engine.guessArchetype(t));
-    el.innerHTML = `${ic("brain")} Detected: <b>${esc(arch.label)}</b>${pats.length ? " · features: " + pats.slice(0, 3).map(p => esc(p.k[0])).join(", ") : ""}. Smart suggestions are ready in the next steps.`;
-  }
-  /* ---------- Full spec steps ---------- */
-  const SF = (k, label, ph, rows) => { const X = D.a.spec; const v = Array.isArray(X[k]) ? X[k].join("\n") : (X[k] || ""); return `<label class="lbl" for="s-${k}">${esc(label)}</label>${rows ? `<textarea id="s-${k}" data-sfield="${k}" ${rows > 1 ? `data-list="1"` : ""} style="min-height:${rows * 26 + 30}px" placeholder="${attr(ph)}">${esc(v)}</textarea>` : `<input id="s-${k}" type="text" data-sfield="${k}" value="${attr(v)}" placeholder="${attr(ph)}">`}`; };
-  const gemBtn = (k, label) => S.geminiKey ? `<div class="btn-row"><button class="btn small" data-act="gemSpec" data-k="${k}">${ic("robot")} ${esc(label)}</button></div>` : "";
-  const useDef = (k, label) => `<button class="btn small ghost" data-act="useDef" data-k="${k}">${ic("magic")} ${esc(label || "Fill in the suggestions to edit")}</button>`;
-  function specStepBody(type, A) {
-    const X = A.spec, Dd = Engine.specDefaults(A);
-    return `<p class="small muted">${ic("eye", "sm")} Grey text = the smart default that is used when you leave a field empty.</p>` + specStepInner(type, A, X, Dd);
-  }
-  function specStepInner(type, A, X, Dd) {
-    if (type === "goal") return SF("diff", "What makes it different from similar apps?", "Most similar apps are about tapping; here the player sees inside the crowd…", 2) +
-      SF("rule", "Main rule of the design", Dd.rule, 2) + SF("story", "Story or characters (optional)", "Grandma gives the player her old stand; rival Rocco wants every corner…", 2) +
-      SF("lang", "Language and tone", Dd.lang) + SF("units", "Money and units (optional)", "dollars in the game, always invented amounts") + gemBtn("goal", "Write these with Gemini");
-    if (type === "wowx") return `<p class="small muted">Your wow feature: <b>${esc(A.wow || "not set yet")}</b></p>` +
-      SF("wowSteps", "The scene, one part per line", Dd.wowSteps.length ? Dd.wowSteps.map((w, i) => "Part " + (i + 1) + ": " + w).join("\n") : "Part 1: what the user sees first…\nPart 2: what the user can touch or change…\nPart 3: the big moment and the reward…", 4) +
-      SF("wowShare", "Share card", "I found the sweet spot: $3.00, day 24 – with the app icon") + SF("wowWhen", "When does it play?", Dd.wowWhen) + gemBtn("wow", "Write the wow scene with Gemini");
-    if (type === "daily") { const sel = X.daily || Dd.daily; return `<div class="opts">${KB.dailyBank.map(d => { const on = sel.includes(d.id); return `<button class="opt ${on ? "on" : ""}" data-act="toggleDaily" data-id="${d.id}"><span class="box"></span><span><b>${esc(d.label)}</b><small>${esc(d.text)}</small></span></button>`; }).join("")}</div>` + SF("dailyCustom", "Your own comeback ideas (one per line)", "Lemon Market: the lemon price changes every real day…", 3); }
-    if (type === "loop") return SF("minutes", `How long is one ${Dd.unit}?`, Dd.minutes) +
-      SF("phases", `The steps of one ${Dd.unit} (one per line)`, Dd.phases.join("\n"), 5) + `<div class="btn-row">${useDef("phases", "Use the suggested steps")}</div>` +
-      (Dd.stars ? SF("stars", "How are stars or scores given?", Dd.stars) : "") +
-      SF("modelRules", "Rules of the model – real formulas, not random (one per line)", Dd.modelRules.length ? Dd.modelRules.join("\n") : "Write the rules your app's logic follows, for example: score = correct answers × speed bonus", 5) +
-      SF("check", "Check example – exact numbers the engine must reproduce", Dd.check || "One small example with simple numbers and the exact expected result", 4) +
-      (Dd.models.length ? `<p class="small muted">${ic("brain")} Built-in business models found for your idea: ${esc(Dd.models.join(", "))}. Their rules and check example are used when these fields are empty.</p>` : "") +
-      SF("fair", "Fair play (one per line)", Dd.fair.join("\n"), 3) + gemBtn("loop", "Write the loop, rules and check example with Gemini");
-    if (type === "learn") { const on = X.learnOn === undefined ? Dd.learn : X.learnOn; const tech = X.techniques || KB.techniques.map(t => t[0]);
-      return `<div class="seg"><button class="${on ? "on" : ""}" data-act="setS" data-k="learnOn" data-v="1">Yes, it teaches</button><button class="${!on ? "on" : ""}" data-act="setS" data-k="learnOn" data-v="0">No</button></div>` +
-        (on ? `<label class="lbl">Learning techniques</label><div class="opts">${KB.techniques.map(([t, d]) => { const o = tech.includes(t); return `<button class="opt ${o ? "on" : ""}" data-act="toggleTech" data-t="${attr(t)}"><span class="box"></span><span><b>${esc(t)}</b><small>${esc(d)}</small></span></button>`; }).join("")}</div>` + SF("skill", "Skill score (optional)", "My Price Skill: cost, demand, stock, advertising, competition") : ""); }
-    if (type === "levels") { const lv = +A.project.levels || 0;
-      return `<label class="lbl" for="lv-n">Number of levels</label><input id="lv-n" type="number" inputmode="numeric" data-pfield="levels" value="${attr(A.project.levels)}" placeholder="${Dd.game ? "100" : "0 = no levels"}">` +
-        `<div class="grid3"><div>${SF("chapters", "Chapters", lv >= 20 ? String(Math.round(lv / 10)) : "10")}</div><div>${SF("chapterWord", "Called", Dd.game ? "location" : "chapter")}</div><div></div></div>` +
-        SF("chapterRows", "Chapters: Name | main lesson | new in the game (one per line)", Dd.lessons.length ? Dd.lessons.map((l, i) => (i + 1) + ". " + l.join(" | ")).join("\n") : "1. First world | the first lesson | what is new\n2. Second world | the next lesson | what is new", 5) +
-        SF("topics", "Or just the lessons in order (one per line)", "Profit is price minus cost\nFind the sweet spot\nDemand changes with weather", 3) +
-        SF("rhythm", "Rhythm inside each chapter (one per line)", Dd.rhythm.join("\n"), 4) + SF("goals", "Goal types that change often", Dd.goals) + SF("upgrades", "Upgrades", Dd.upgrades, 2) + SF("after", "After the last level (one per line)", Dd.after.join("\n"), 3) +
-        gemBtn("levels", "Design the chapters with Gemini"); }
-    if (type === "build") return SF("versions", "Versions (one per line)", Dd.versions.join("\n"), 4) + `<div class="btn-row">${useDef("versions", "Use the suggested versions")}</div>` +
-      `<div class="opts">${[["approval", "Stop after each version and wait for my approval"], ["bots", "Automatic test players (random, careful, smart) – for games"], ["askFirst", "Ask me up to 5 questions before starting"]].map(([k, l]) => { const on = X[k] !== false; return `<button class="opt ${on ? "on" : ""}" data-act="toggleSB" data-k="${k}"><span class="box"></span><span><b>${esc(l)}</b></span></button>`; }).join("")}</div>` +
-      SF("sizeMB", "Target app size (MB)", A.project.icons3d !== false ? "25" : "5");
-    return "";
-  }
-  function styleSwitch() { const sp = (S.style || "spec") === "spec"; return `<label class="lbl">Prompt style</label><div class="opts"><button class="opt ${sp ? "on" : ""}" data-act="setStyle" data-v="spec"><span class="box"></span><span><b>Full spec (recommended)</b><small>A complete design document: goal, core loop, rules, wow scene, levels, comeback features, look, tech, build order and tests.</small></span></button><button class="opt ${!sp ? "on" : ""}" data-act="setStyle" data-v="compact"><span class="box"></span><span><b>Compact (sentence count)</b><small>15 short sections with an exact number of sentences.</small></span></button></div>`; }
-  function ccWarn() { const m = Engine.contentCheck(D.a.project || {}); return m ? `<div class="card conflict">${ic("warning")} ${esc(m)}</div>` : ""; }
-  function launcherGuess() { return Engine.launcherGuess(D.a.appName) || "Short name"; }
-  function updateNameCount() { const el = $("#name-count"); if (!el) return; const n = (D.a.appName || "").length; el.textContent = n + " / 30"; el.classList.toggle("bad", n > 30); }
-  function drawBudget() {
-    const el = $("#budget"); if (!el) return;
-    const total = Math.max(Engine.enabledSections(S).length, D.a.sentences);
-    const b = Engine.allocate(S, total); const max = Math.max(...Object.values(b), 1);
-    if (!el.children.length) el.innerHTML = KB.sections.map(([id, l]) => `<div class="brow ${b[id] ? "" : "off"}" data-id="${id}"><span>${esc(l)}</span><span class="bt"><i style="transform:scaleX(0)"></i></span><span class="num">0</span></div>`).join("");
-    KB.sections.forEach(([id]) => { const r = el.querySelector(`[data-id="${id}"]`); const v = b[id] || 0; r.classList.toggle("off", !v); r.querySelector(".num").textContent = v; requestAnimationFrame(() => { r.querySelector("i").style.transform = `scaleX(${v / max})`; }); });
-  }
+  function updateNameCount() { const el = $("#name-count"); if (!el) return; const n = (D.a.name || "").length; el.textContent = n > 20 ? n + " of 30 characters for Google Play" : ""; el.classList.toggle("bad", n > 30); }
+  function redetect() { const a = D.a; if (D.fixed) return; const d = I.detect(a.idea, a.name); a.type = d.type; a.topic = d.topic; a.genre = d.genre; a.lesson = d.lesson; }
 
-  /* ---------------- review (cleanup + conflicts + score) ---------------- */
+  /* ---------------- check ---------------- */
   let REV = null;
-  const REV_FIELDS = [["appName", "App name"], ["idea", "Idea"], ["users", "For whom"], ["problem", "Problem"], ["wow", "Wow feature"], ["retention", "Comes back because"]];
+  const REV_FIELDS = [["name", "Name"], ["idea", "Idea"], ["users", "Users"], ["problem", "Problem"], ["done", "Result"], ["diff", "What is better"], ["key", "Special feature"], ["keyHow", "Special feature in steps"], ["rules", "Rules"], ["flow", "Main path"], ["more", "More"]];
+  const getF = f => f === "name" || f === "idea" ? D.a[f] : I.mine(D.a, f) ? D.a.ans[f] : "";
+  const setF = (f, v) => { if (f === "name" || f === "idea") D.a[f] = v; else D.a.ans[f] = v; RES = null; };
   VIEWS.review = () => {
-    const A = D.a; const conf = Engine.conflicts(A, S); const sc = Engine.score(A, S, { cleaned: true });
-    const items = REV ? REV.items : [];
-    const pending = items.filter(x => x.status === "pending");
-    return `<h2>Check & clean</h2>
-      <div class="card"><div class="score">${ring(sc.score)}<div><b>Prompt quality</b><p class="small muted" style="margin:0">${sc.score >= 85 ? "Excellent – ready to build." : sc.score >= 65 ? "Good. A few improvements below." : "Add more detail for a better prompt."}</p></div></div>
-        ${sc.tips.length ? `<ul class="tips">${sc.tips.slice(0, 4).map(t => `<li>${esc(t.tip)} <span class="muted">(+${t.pts})</span></li>`).join("")}</ul>` : ""}</div>
-      ${clarifyCard()}
-      ${(() => { const need = Engine.neededScreens(A); return need.length ? `<div class="card"><h3 style="margin:0 0 4px">${ic("phone")} Screens your features need</h3><p class="small muted">The number of screens is not fixed – add these if a feature needs them.</p><div class="opts">${need.map(x => `<button class="opt" data-act="addScreenRev" data-val="${attr(x.s)}"><span class="box">+</span><span><b>${esc(x.s)}</b><small>Because ${esc(x.why)}.</small></span></button>`).join("")}</div></div>` : ""; })()}
-      ${conf.map(c => `<div class="card conflict"><div class="t">${ic("warning")} ${esc(c.msg)}</div><div class="btn-row"><button class="btn small" data-act="gostepId" data-id="${c.step}">Fix it</button></div></div>`).join("")}
-      <div class="card"><div class="row"><h3 class="grow" style="margin:0">Spelling & clarity</h3><span class="privacy-badge">${REV && REV.online ? "🌐 + online grammar" : "📴 offline rules"}</span></div>
-        ${!REV ? `<p class="muted"><span class="spin">◌</span> Checking your answers…</p>` : items.length ? "" : `<p class="muted">✓ No spelling or grammar problems found.</p>`}
-        ${items.map((x, k) => `<div class="card" style="margin:10px 0 0" id="rv-${k}"><div class="lab small"><b>${esc(x.label)}</b> ${x.src ? `<span class="muted">· ${esc(x.src)}</span>` : ""}</div>
-          ${x.status === "edit" ? `<textarea data-rvedit="${k}">${esc(x.after)}</textarea><div class="btn-row"><button class="btn small primary" data-act="rvSave" data-k="${k}">Save</button></div>` :
-          `<div class="diff"><div class="lab">Before</div><div class="b">${x.d.a}</div><div class="lab">After</div><div class="a">${x.d.b}</div></div>
-          ${x.notes && x.notes.length ? `<p class="small muted">${esc(x.notes.join(" · "))}</p>` : ""}
-          ${x.status === "pending" ? `<div class="btn-row"><button class="btn small primary" data-act="rvAccept" data-k="${k}">Accept</button><button class="btn small" data-act="rvEdit" data-k="${k}">Edit</button><button class="btn small" data-act="rvKeep" data-k="${k}">Keep original</button></div>` : `<p class="small" style="margin:6px 0 0">${x.status === "accepted" ? "✓ Accepted" : "Kept original"}</p>`}`}
-        </div>`).join("")}
-        ${pending.length > 1 ? `<div class="btn-row"><button class="btn small" data-act="rvAcceptAll">Accept all (${pending.length})</button></div>` : ""}
-        ${S.geminiKey ? `<div class="btn-row"><button class="btn small" data-act="rvGemini">✨ Assisted rewrite with Gemini</button></div>` : `<p class="small muted">Tip: add a free Gemini key in Settings for an assisted rewrite.</p>`}
-      </div>
-      <div class="sticky-actions"><button class="btn" data-act="editAnswers">‹ Edit answers</button><button class="btn primary" data-act="generate">Generate prompt ✨</button></div>`;
+    const a = D.a, c = Writer.check(a), con = Writer.conflicts(a), items = REV ? REV.items : [], pending = items.filter(x => x.status === "pending"), sp = Writer.write(a, S);
+    const weak = c.rows.filter(r => r.st < 2).sort((x, y) => x.st - y.st || y.w - x.w);
+    const st = ["Open", "Suggestion", "Your answer"];
+    return `<h2 class="q">Check your prompt</h2>
+      <section class="card"><div class="score">${ring(c.score)}<div><b>How exact is it?</b><p class="small muted">${c.score >= 90 ? "Very exact. The AI has little to guess." : c.score >= 70 ? "Good. Your own words in the points below make it better." : "The AI must still guess a lot. Fill in the open points."}</p></div></div>
+        ${weak.length ? `<div class="checks">${weak.slice(0, 6).map(r => `<button data-act="goQ" data-q="${r.id}"><span class="dot s${r.st}"></span><span class="grow">${esc(r.l)}</span><small>${st[r.st]}</small></button>`).join("")}</div>` : ""}</section>
+      ${con.map(x => `<section class="card conflict"><p>${ic("warning")} ${esc(x.m)}</p><button class="btn small" data-act="goPage" data-p="${x.g === "idea" ? "idea" : "q-" + x.g}">Change it</button></section>`).join("")}
+      ${sp.open.length ? `<section class="card"><h3>Still open</h3><p class="small muted">${I.val(a, "ask") ? "The AI will ask you about these points." : "The AI will decide these points and tell you."}</p><ul class="tips">${sp.open.map(x => `<li>${esc(ucf(x))}</li>`).join("")}</ul></section>` : ""}
+      ${S.geminiKey ? `<section class="card"><h3>${ic("robot")} Questions only for your idea</h3><p class="small muted">Gemini asks 5 questions that no form can know.</p>${(a.qa || []).map((q, k) => `<label class="lbl" for="qa-${k}">${esc(q.q)}</label><textarea id="qa-${k}" class="auto one" rows="1" data-qa="${k}">${esc(q.a || "")}</textarea>`).join("")}<div class="btn-row"><button class="btn small" data-act="aiQs">${(a.qa || []).length ? "Ask 5 others" : "Ask me 5 questions"}</button></div></section>` : ""}
+      <section class="card"><h3>Spelling</h3>${!REV ? `<p class="muted"><span class="spin">◌</span> Checking…</p>` : items.length ? "" : `<p class="muted">No mistakes found in your own texts.</p>`}
+        ${items.map((x, k) => `<div class="rv"><b class="small">${esc(x.label)}</b><div class="diff"><div class="b">${x.d.a}</div><div class="a">${x.d.b}</div></div>${x.status === "pending" ? `<div class="btn-row tight"><button class="btn small primary" data-act="rvAccept" data-k="${k}">Use the correction</button><button class="btn small" data-act="rvKeep" data-k="${k}">Keep mine</button></div>` : `<p class="small muted">${x.status === "accepted" ? "Corrected" : "Kept as it was"}</p>`}</div>`).join("")}
+        ${pending.length > 1 ? `<button class="btn small" data-act="rvAcceptAll">Use all ${pending.length} corrections</button>` : ""}</section>
+      <details class="adv card"><summary>Chapters in the prompt (${sp.chapters.length})</summary><p class="small muted">Turn off what you don't need.</p>${sp.all.map(([id, t]) => `<label class="switch"><span>${esc(t)}</span><input type="checkbox" data-chap="${id}" ${(a.hide || []).includes(id) ? "" : "checked"}></label>`).join("")}</details>
+      <div class="sticky-actions"><button class="btn" data-act="goPage" data-p="q-finish">Back</button><button class="btn primary" data-act="generate">Create the prompt</button></div>`;
   };
-  AFTER.review = () => { if (!REV) runCleanup(); animateRings(); };
-  async function runCleanup() {
-    const A = D.a; const items = []; let usedOnline = false;
-    for (const [f, label] of REV_FIELDS) {
-      const before = A[f] || ""; if (!before.trim()) continue;
-      let t = before, notes = [];
-      if (S.onlineGrammar && online()) { try { const r = await langTool(before); if (r.n) { t = r.text; notes.push(r.n + " grammar/spelling fix" + (r.n > 1 ? "es" : "")); } usedOnline = true; } catch (e) { } }
-      const c = Engine.clean(t, preserveList()); t = c.after; notes = notes.concat(c.changes.slice(0, 4));
-      if (t.trim() !== before.trim()) items.push({ field: f, label, before, after: t, d: Engine.diff(before, t), notes, status: S.autoApply ? "accepted" : "pending" });
-    }
-    if (S.autoApply) items.forEach(x => { D.a[x.field] = x.after; });
-    D.cleaned = true; saveD();
-    REV = { items, online: usedOnline };
-    if (stack[stack.length - 1].view === "review") { const y = $("#view").scrollTop; render(); $("#view").scrollTop = y; }
-  }
+  AFTER.review = () => { if (!REV) runCleanup(); animateRings(); document.querySelectorAll("textarea.auto").forEach(grow); };
   const preserveList = () => String(S.preserve || "").split(/[,\n]/).map(x => x.trim()).filter(Boolean);
-  let CLQ = null;
-  function clarifyCard() {
-    if (!CLQ) CLQ = Engine.clarify(D.a).map(q => Object.assign(q, { ans: "" }));
-    if (!CLQ.length) return "";
-    return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${ic("chat")} ${CLQ.length} quick question${CLQ.length > 1 ? "s" : ""} to improve your prompt</h3></div>
-      <p class="small muted">Some answers are short or general. Answer what you can – the answers are folded into your prompt.</p>
-      ${CLQ.map((q, k) => `<label class="lbl" for="clq-${k}">${esc(q.q)}</label><input id="clq-${k}" type="text" data-clq="${k}" value="${attr(q.ans)}" placeholder="${attr(q.ph)}">`).join("")}
-      <div class="btn-row"><button class="btn small primary" data-act="foldClq">${ic("magic")} Fold answers in</button>${S.geminiKey ? `<button class="btn small" data-act="aiClq">${ic("robot")} Smarter questions (Gemini)</button>` : ""}<button class="btn small ghost" data-act="skipClq">Skip</button></div></div>`;
+  async function runCleanup() {
+    const items = [], tok = REV = { items: [], busy: true };
+    for (const [f, label] of REV_FIELDS) {
+      const before = String(getF(f) || ""); if (!before.trim()) continue;
+      const fix = async s => { let t = s; if (S.onlineGrammar && online() && f !== "name") { try { t = (await langTool(s)).text; } catch (e) { } } const c = Engine.clean(t, preserveList()); return c.after; };
+      const ls = before.split("\n"), out = []; for (const l of ls) out.push(l.trim() ? await fix(l) : l);
+      const after = out.join("\n");
+      if (after.trim() !== before.trim()) items.push({ field: f, label, before, after, d: Engine.diff(before, after), status: S.autoApply ? "accepted" : "pending" });
+    }
+    if (REV !== tok) return; REV = { items }; if (S.autoApply) items.forEach(x => setF(x.field, x.after)); saveD();
+    if (stack[stack.length - 1].view === "review") rerender(true);
   }
-  function ring(score) { const C = 2 * Math.PI * 36; return `<div class="ring"><svg viewBox="0 0 84 84"><circle class="bg" cx="42" cy="42" r="36"/><circle class="fg" cx="42" cy="42" r="36" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - score / 100)}"/></svg><div class="score-num">${score}</div></div>`; }
+  function ring(score) { const C = 2 * Math.PI * 36; return `<div class="ring"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="bg" cx="42" cy="42" r="36"/><circle class="fg" cx="42" cy="42" r="36" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - score / 100)}"/></svg><div class="score-num">${score}%</div></div>`; }
   function animateRings() { document.querySelectorAll(".ring .fg").forEach(c => requestAnimationFrame(() => requestAnimationFrame(() => { c.style.strokeDashoffset = c.dataset.off; }))); }
 
   /* ---------------- result ---------------- */
   let RES = null, resTab = "prompt";
-  VIEWS.result = p => {
-    if (!RES) RES = Engine.build(D.a, S);
-    const sc = Engine.score(D.a, S, { cleaned: D.cleaned });
-    const fmt = Engine.modelFmt(S);
-    const summary = Engine.summary(D.a);
-    return `<div class="card"><div class="score">${ring(sc.score)}<div><b>${esc(D.a.appName || "Your app prompt")}</b><div class="stats"><span class="stat">${RES.spec ? "Full spec · " + RES.chapters + " chapters" : RES.count + " sentences" + (RES.count !== RES.asked ? ` (asked ${RES.asked})` : "")}</span><span class="stat">${RES.words} words</span><button class="stat linkish" data-act="tokens" style="text-decoration:none">≈ ${RES.tokens} tokens ›</button><span class="stat">${esc((KB.models.find(m => m.id === S.model) || {}).label)} · ${esc(fmt)}</span></div></div></div></div>
-      <div class="btn-row"><button class="btn primary copy-btn" data-act="copyPrompt">${ic("clipboard")} Copy</button><button class="btn" data-act="share">${ic("outbox")} Share</button><button class="btn" data-act="exportSheet">${ic("inbox")} Save</button><button class="btn" data-act="shareLink">${ic("link")} Link / QR</button></div>
-      <div class="btn-row"><button class="btn block" data-act="openTools">${ic("hammer")} Build tools: manifest, Play check, offline, flow map</button></div>
-      <div class="tabs" role="tablist"><button class="tab ${resTab === "prompt" ? "on" : ""}" data-act="tab" data-t="prompt" role="tab">Full</button><button class="tab ${resTab === "product" ? "on" : ""}" data-act="tab" data-t="product" role="tab">Product</button><button class="tab ${resTab === "code" ? "on" : ""}" data-act="tab" data-t="code" role="tab">Code</button><button class="tab ${resTab === "sum" ? "on" : ""}" data-act="tab" data-t="sum" role="tab">Summary</button>${D.gemSpec ? `<button class="tab ${resTab === "gem" ? "on" : ""}" data-act="tab" data-t="gem" role="tab">Gemini</button>` : ""}</div>
-      ${slotsCard()}
-      ${resTab === "gem" ? `<p class="small muted">Gemini's expert version: same structure, with more topic details. Check it before using.</p><div class="prompt-box" tabindex="0">${esc(D.gemSpec || "")}</div>` : resTab === "product" || resTab === "code" ? `<p class="small muted">${resTab === "product" ? "For brainstorming in Gemini, ChatGPT or Claude: improvements, risks and an MVP scope." : "For AI coding tools (Cursor, Windsurf, Bolt, Claude Code): screens, rules, files and build steps."}</p><div class="prompt-box" tabindex="0">${esc(curText())}</div>`
-      : resTab === "prompt" ? `<div id="gen" class="gen-anim" aria-hidden="true">${KB.sections.map(() => "<i></i>").join("")}</div><div id="pbox" class="prompt-box" tabindex="0" aria-label="Generated prompt" hidden></div>`
-        : `<div class="card"><table class="sum-table">${summary.map(([k, v]) => `<tr data-act="gostepLabel" data-l="${attr(k)}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table><p class="small muted">Tap a row to edit it.</p></div>`}
-      <div class="btn-row"><button class="btn primary copy-btn block" data-act="copyPrompt">${ic("clipboard")} Copy prompt</button></div>
-      <h3>Finish in a real AI</h3><p class="small muted">Copies the prompt and opens the AI. Paste it if the box is empty.</p>
-      <div class="ai-row"><button class="btn" data-act="openAI" data-ai="gemini">${ic("robot")} Gemini</button><button class="btn" data-act="openAI" data-ai="chatgpt">${ic("chat")} ChatGPT</button><button class="btn" data-act="openAI" data-ai="claude">${ic("sparkles")} Claude</button></div>
-      ${S.geminiKey ? `<div class="btn-row"><button class="btn" data-act="gemExpert">${ic("robot")} Expert spec with Gemini (adds topic details)</button><button class="btn" data-act="aiPolish">✨ Ask Gemini to review this prompt</button></div>` : ""}
-      <div class="card" style="margin-top:16px"><label class="lbl" for="q-len" style="margin-top:0">Change length: <span id="q-len-v" class="num">${D.a.sentences}</span> sentences</label><input id="q-len" type="range" min="${Engine.enabledSections(S).length}" max="60" value="${D.a.sentences}">
-        <div class="btn-row"><button class="btn small" data-act="editAnswers">${ic("pencil")} Edit answers</button><button class="btn small" data-go="name">${ic("search")} Check app name</button><button class="btn small" data-act="newPrompt">${ic("sparkles")} New prompt</button></div></div>`;
-  };
-  function curText() { if (resTab === "gem" && D.gemSpec) return D.gemSpec; if (resTab === "product" || resTab === "code") { const sp = Engine.split(D.a, S); return resTab === "product" ? sp.product : sp.code; } return RES.text; }
-  function slotsCard() {
-    const sl = Engine.slots(RES.text); if (!sl.length) return "";
-    return `<div class="card"><h3 style="margin:0 0 4px">${ic("key")} Fill-in slots (${sl.length})</h3><p class="small muted">These details are still open. Fill them now or later – the rest of the prompt stays the same.</p>
-      ${sl.map((x, k) => `<label class="lbl" for="slot-${k}">${esc(x.replace(/\[|\]/g, "").replace(/_/g, " ").toLowerCase())}</label><input id="slot-${k}" type="text" data-slot="${attr(x.replace(/\[|\]/g, ""))}" placeholder="${attr(x)}">`).join("")}
-      <div class="btn-row"><button class="btn small primary" data-act="fillSlots">Fill slots</button></div></div>`;
+  const build = () => Writer.build(D.a, S);
+  function curText() {
+    if (!RES) RES = build();
+    if (resTab === "ai" && D.gem) return D.gem;
+    if (resTab === "short") return Writer.short(Writer.write(D.a, S), S.sentences).text;
+    if (resTab === "idea") return Writer.ideaCheck(D.a, S);
+    return RES.text;
   }
-  AFTER.result = p => {
-    animateRings();
-    if (resTab !== "prompt") return;
-    const box = $("#pbox"), gen = $("#gen"); const text = RES.text;
-    const show = () => { gen.remove(); box.hidden = false; if (reduced() || p.instant) { box.textContent = text; return; } box.classList.add("typing"); let n = 0; const step = Math.max(40, Math.ceil(text.length / 45)); const t = setInterval(() => { n += step; box.textContent = text.slice(0, n); if (n >= text.length) { clearInterval(t); box.classList.remove("typing"); } }, 16); box.addEventListener("click", () => { clearInterval(t); box.textContent = text; box.classList.remove("typing"); }, { once: true }); };
-    if (reduced() || p.instant) { show(); return; }
-    const dots = gen.querySelectorAll("i"); let k = 0; const t = setInterval(() => { if (dots[k]) dots[k].classList.add("lit"); k++; if (k > dots.length) { clearInterval(t); show(); } }, 45);
-    p.instant = true;
+  const TABS = () => [["prompt", "Full prompt"], ...(D.gem ? [["ai", "Written by Gemini"]] : []), ["short", "Short"], ["idea", "Idea check"], ["sum", "Answers"]];
+  const TAB_NOTE = { short: "The same content in fewer sentences. Good for small tools and for models with little memory.", idea: "Send this first if you want an honest opinion before you build.", ai: "Written by Gemini from your answers. Read it before you use it.", sum: "Tap a line to change it." };
+  const answerRows = () => [["idea", "Idea", D.a.idea], ["name", "Name", D.a.name], ["type", "Kind", (I.type(D.a.type) || {}).n], ...I.asked(D.a).map(q => { const v = I.val(D.a, q.id); return [q.id, I.text(q, "q", D.a), q.kind === "yes" ? (v ? "Yes" : "No") : q.kind === "one" ? I.label(D.a, q.id, v) : q.kind === "many" ? v.map(x => I.label(D.a, q.id, x)).join(", ") : v, I.mine(D.a, q.id)]; })];
+  const answersTable = act => `<table class="sum-table">${answerRows().map(([id, l, v, m]) => `<tr data-act="${act}" data-q="${id}"><td>${esc(l)}</td><td class="${filled(v) ? "" : "muted"}">${filled(v) ? esc(v).replace(/\n/g, "<br>") : "Open"}</td></tr>`).join("")}</table>`;
+  VIEWS.result = p => {
+    if (!RES) RES = build();
+    const txt = resTab === "sum" ? "" : curText(), sh = resTab === "short" ? Writer.short(Writer.write(D.a, S), S.sentences) : null, words = txt.split(/\s+/).filter(Boolean).length;
+    return `<h2 class="q">${esc(D.a.name || "Your prompt")}</h2>
+      <div class="tabs scroll" role="tablist">${TABS().map(([k, l]) => `<button class="tab ${resTab === k ? "on" : ""}" role="tab" aria-selected="${resTab === k}" data-act="tab" data-t="${k}">${l}</button>`).join("")}</div>
+      ${TAB_NOTE[resTab] ? `<p class="small muted">${TAB_NOTE[resTab]}</p>` : ""}
+      ${sh ? `<section class="card"><label class="lbl" for="q-len" style="margin-top:0"><span id="q-len-v" class="num">${sh.count}</span> sentences</label><input id="q-len" type="range" min="5" max="${sh.max}" value="${sh.count}"></section>` : ""}
+      ${resTab === "sum" ? `<section class="card">${answersTable("goQ")}</section>` : `<div class="btn-row"><button class="btn primary copy-btn" data-act="copyPrompt">${ic("clipboard")} Copy</button><button class="btn" data-act="share">${ic("outbox")} Share</button><button class="btn" data-act="exportSheet">${ic("inbox")} Save</button><button class="btn" data-act="shareLink">${ic("link")} Link</button></div>
+      <div id="pbox" class="prompt-box" tabindex="0" aria-label="Prompt text"></div><div class="stats"><span class="stat">${words.toLocaleString("en-US")} words</span>${resTab === "prompt" && RES.chapters ? `<span class="stat">${RES.chapters} chapters</span>` : ""}<button class="stat linkish" data-act="tokens">about ${Math.ceil(txt.length / 4).toLocaleString("en-US")} tokens</button></div>
+      <h3>Use it now</h3><p class="small muted">Copies the text and opens the AI. Paste it there.</p>
+      <div class="ai-row">${[["claude", "Claude"], ["chatgpt", "ChatGPT"], ["gemini", "Gemini"]].map(([k, l]) => `<button class="btn" data-act="openAI" data-ai="${k}">${l}</button>`).join("")}</div>`}
+      ${resTab === "prompt" || resTab === "ai" ? `<section class="card best-q"><h3>${ic("magic")} Best quality: let an AI finish it</h3><p class="small">A form knows your answers, but it can't think about your idea. This request gives an AI your answers, this draft and strict quality rules. It asks you up to 5 questions and then writes the final prompt.</p>
+        <div class="ai-row">${[["claude", "Claude"], ["chatgpt", "ChatGPT"], ["gemini", "Gemini"]].map(([k, l]) => `<button class="btn" data-act="openAI" data-ai="${k}" data-req="1">${l}</button>`).join("")}</div>
+        <div class="btn-row tight"><button class="btn small ghost" data-act="copyReq">Copy the request</button>${S.geminiKey ? `<button class="btn small primary" data-act="gemWrite">${ic("robot", "sm")} Write it here with Gemini</button>` : ""}</div></section>` : ""}
+      <div class="btn-row"><button class="btn" data-act="goPage" data-p="q-core">${ic("pencil")} Change answers</button>${D.a.type === "website" ? "" : `<button class="btn" data-act="openTools">${ic("hammer")} Build tools</button>`}${S.geminiKey && resTab !== "sum" ? `<button class="btn" data-act="aiPolish">${ic("robot")} Review with Gemini</button>` : ""}<button class="btn" data-act="newPrompt">${ic("sparkles")} New prompt</button></div>`;
   };
+  AFTER.result = p => {
+    const tb = document.querySelector(".tabs.scroll .tab.on"); if (tb) tb.parentElement.scrollLeft = tb.offsetLeft - tb.parentElement.clientWidth / 2 + tb.clientWidth / 2;
+    const box = $("#pbox"); if (!box) return; const text = curText();
+    if (reduced() || p.instant) { box.textContent = text; return; }
+    p.instant = true; box.classList.add("typing"); let n = 0; const step = Math.max(60, Math.ceil(text.length / 40));
+    const stop = () => { clearInterval(t); box.textContent = text; box.classList.remove("typing"); }, t = setInterval(() => { n += step; if (n >= text.length) stop(); else box.textContent = text.slice(0, n); }, 16);
+    box.addEventListener("click", stop, { once: true });
+  };
+  function rememberDetails() { /* own details are remembered as an offer for the next prompt, never added by themselves */
+    const pr = S.prof = S.prof || {}; I.asked(D.a).forEach(q => { if (!q.prof || !I.mine(D.a, q.id)) return; let v = String(D.a.ans[q.id] || "").trim(); if (!v) return; if (q.id === "pkg") v = v.split(".").slice(0, -1).join("."); if (q.id === "hostAt") v = v.replace(/\/$/, "").split("/").slice(0, -1).join("/"); if (q.id === "stripUrl" && pr.url) return; if (v) pr[q.prof] = v; }); saveS();
+  }
   function saveToHistory() {
-    const title = D.a.appName || (D.a.idea || "Untitled").slice(0, 50);
-    const item = { id: D.hid || uid(), ts: Date.now(), title, prompt: RES.text, a: JSON.parse(JSON.stringify(D.a)), model: S.model, score: Engine.score(D.a, S, { cleaned: D.cleaned }).score, pin: false, tags: [(Engine.archetype(D.a.archetype) || {}).label || "App"] };
+    const t = I.type(D.a.type) || {}, item = { id: D.hid || uid(), ts: Date.now(), title: D.a.name || (D.a.idea || "Untitled").slice(0, 50), prompt: RES.text, a: JSON.parse(JSON.stringify(D.a)), gem: D.gem || "", score: Writer.check(D.a).score, pin: false, tags: [t.n || "App"] };
     const ix = H.findIndex(h => h.id === item.id);
-    if (ix >= 0) { item.pin = H[ix].pin; item.icon = H[ix].icon; item.status = H[ix].status; item.tags = H[ix].tags || item.tags; H.splice(ix, 1); }
+    if (ix >= 0) { const o = H[ix]; item.pin = o.pin; item.icon = o.icon; item.status = o.status; item.tags = o.tags || item.tags; H.splice(ix, 1); }
     H.unshift(item); D.hid = item.id; saveD(); saveH();
   }
 
   /* ---------------- build tools (V3) ---------------- */
   let toolTab = "manifest";
   VIEWS.tools = () => {
-    const A = D.a; const T = [["manifest", "Manifest"], ["play", "Play check"], ["offline", "Offline"], ["flow", "Flow map"], ["snip", "Snippets"]];
+    const A = Writer.legacy(D.a); const T = [["manifest", "Manifest"], ["play", "Play check"], ["offline", "Offline"], ["flow", "Flow map"], ["snip", "Extra blocks"]];
     let body = "";
     if (toolTab === "manifest") { const m = Engine.manifest(A);
       body = `<p class="small muted">A starter manifest.json for ${esc(A.appName || "your app")}, made from your answers. Short name: <b>${esc(m.short)}</b> (max 12 characters, shown under the icon).</p>
@@ -595,8 +431,8 @@
         <h3>Checks</h3>${f.notes.map(n => `<div class="note">${esc(n)}</div>`).join("")}
         <h3>Text view</h3><ul class="small">${f.edges.map(e => `<li>${esc(e[0])} → ${esc(e[1])}</li>`).join("")}</ul>`; }
     if (toolTab === "snip") {
-      body = `<p class="small muted">Add ready-made blocks from open prompt patterns and public standards. They are added at the end of your prompt (outside the sentence count).</p>
-        <div class="opts">${KB.snippets.map(x => { const on = (S.snippets || []).includes(x.id); return `<button class="opt ${on ? "on" : ""}" data-act="toggleSnip" data-id="${x.id}"><span class="box"></span><span><b>${esc(x.label)}</b><small>${esc(x.text)}</small><small class="src-tag">Source: ${esc(x.src)}</small></span></button>`; }).join("")}</div>`; }
+      body = `<p class="small muted">Add ready-made blocks from open prompt patterns and public standards. They are added only to this prompt.</p>
+        <div class="opts">${KB.snippets.map(x => { const on = (D.a.snip || []).includes(x.id); return `<button class="opt ${on ? "on" : ""}" data-act="toggleSnip" data-id="${x.id}"><span class="box"></span><span><b>${esc(x.label)}</b><small>${esc(x.text)}</small><small class="src-tag">Source: ${esc(x.src)}</small></span></button>`; }).join("")}</div>`; }
     return `<div class="tabs scroll" role="tablist">${T.map(([k, l]) => `<button class="tab ${toolTab === k ? "on" : ""}" data-act="toolTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}
       <div class="btn-row"><button class="btn" data-act="backToResult">${ic("clipboard")} Back to my prompt</button></div>`;
   };
@@ -661,7 +497,7 @@
     return `<p class="muted small">Check how crowded your app name is on Google Play, and find 5 similar names to compare. This is quick marketing research before you build.</p>
       <label class="lbl" for="nm">Your app name</label><input id="nm" type="text" value="${attr(n)}" placeholder="for example Habit Tracker" maxlength="60"><div id="nm-count" class="counter ${n.length > 30 ? "bad" : ""}">${n.length} / 30</div>
       <div id="nm-notes">${notes.map(x => `<div class="note ${x.bad ? "bad" : ""}">${x.bad ? "⚠" : "✓"} ${esc(x.t)}</div>`).join("")}</div>
-      <div class="btn-row"><button class="btn primary" data-act="nameFind">🔎 Find 5 similar names</button>${D.a.appName && D.a.appName !== n ? `<button class="btn" data-act="nameFromDraft">Use draft name</button>` : ""}</div>
+      <div class="btn-row"><button class="btn primary" data-act="nameFind">🔎 Find 5 similar names</button>${D.a.name && D.a.name !== n ? `<button class="btn" data-act="nameFromDraft">Use draft name</button>` : ""}</div>
       ${cards.length ? `<div class="btn-row">${S.geminiKey ? `<button class="btn" data-act="nameGemini" ${online() ? "" : "disabled"}>✨ Auto-check all on Google Play (Gemini)</button>` : `<p class="small muted">Rate each name after searching, or add a free Gemini key in Settings to check automatically.</p>`}</div>` : ""}
       ${cards.map((c, k) => { const crowd = c.rate || c.crowd; const isBest = best && best.name === c.name; return `<div class="card name-card flip ${isBest ? "best" : ""}" style="animation-delay:${k * 40}ms">
         <h3><span>${k === 0 ? "Your name: " : ""}${esc(c.name)} <span class="muted small num">${c.name.length}/30</span></span><span class="badge ${crowd || "none"}">${isBest ? "★ " : ""}${crowd || "Not checked"}</span></h3>
@@ -697,15 +533,15 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     const grid = S.savedView === "grid";
     const allTags = [...new Set(H.flatMap(h => h.tags || []))];
     const folderBar = `<div class="choice-bar">${["All", ...STATUSES].map(f => `<button class="chip ${hf === f ? "on" : ""}" data-act="hFilter" data-f="${attr(f)}">${esc(f)} <span class="muted num">${f === "All" ? H.length : H.filter(h => (h.status || "Idea") === f).length}</span></button>`).join("")}${allTags.map(t => `<button class="chip ${hf === t ? "on" : ""}" data-act="hFilter" data-f="${attr(t)}"># ${esc(t)}</button>`).join("")}</div>`;
-    const archIc = h => h.icon || ARCH_IC[(h.a && h.a.archetype) || Engine.guessArchetype((h.a && h.a.idea) || "")] || "sparkles";
+    const archIc = h => h.icon || typeIcon((I.migrate(h.a) || {}).type);
     return `<div class="row"><input id="hq" class="grow" type="search" placeholder="Search saved prompts" value="${attr(hq)}">
         <div class="seg" style="flex:0 0 auto" role="group" aria-label="View"><button class="${!grid ? "on" : ""}" data-act="savedView" data-v="list" aria-label="List view">${ic("list", "sm")}</button><button class="${grid ? "on" : ""}" data-act="savedView" data-v="grid" aria-label="Grid view">${ic("grid", "sm")}</button></div></div>
       ${folderBar}
       <div class="btn-row"><button class="btn small" data-act="exportAll">${ic("inbox")} Export backup</button><button class="btn small" data-act="importAll">${ic("outbox")} Import backup</button></div>
       ${!list.length ? `<div class="empty">No saved prompts${hq ? " match your search" : " yet"}.<br><br><button class="btn primary" data-act="newPrompt">${ic("sparkles")} Create your first prompt</button></div>`
-      : grid ? `<div class="saved-grid">${list.map((h, k) => `<div class="s-card flip" style="animation-delay:${k * 30}ms"><button class="pick-ic" data-act="pickIcon" data-id="${h.id}" aria-label="Change icon">${ic(archIc(h), "ti3d")}<i>✎</i></button><span class="badge st">${esc(h.status || "Idea")}</span><button class="s-open" data-act="hOpen" data-id="${h.id}"><b>${h.pin ? "📌 " : ""}${esc(h.title)}</b><span class="d">${new Date(h.ts).toLocaleDateString()} · ${h.score || "–"}</span></button>
+      : grid ? `<div class="saved-grid">${list.map((h, k) => `<div class="s-card flip" style="animation-delay:${k * 30}ms"><button class="pick-ic" data-act="pickIcon" data-id="${h.id}" aria-label="Change icon">${ic(archIc(h), "ti3d")}<i>✎</i></button><span class="badge st">${esc(h.status || "Idea")}</span><button class="s-open" data-act="hOpen" data-id="${h.id}"><b>${h.pin ? "📌 " : ""}${esc(h.title)}</b><span class="d">${new Date(h.ts).toLocaleDateString()} · ${h.score || "–"}%</span></button>
           <div class="s-act"><button class="icon-btn" data-act="hCopy" data-id="${h.id}" aria-label="Copy">${ic("clipboard", "sm")}</button><button class="icon-btn" data-act="hPin" data-id="${h.id}" aria-label="${h.pin ? "Unpin" : "Pin"}">${ic("pin", "sm")}</button><button class="icon-btn" data-act="hEdit" data-id="${h.id}" aria-label="Folder and tags">${ic("dividers", "sm")}</button><button class="icon-btn" data-act="hDel" data-id="${h.id}" aria-label="Delete">${ic("trash", "sm")}</button></div></div>`).join("")}</div>`
-      : list.map(h => `<div class="card h-item"><button class="pick-ic" data-act="pickIcon" data-id="${h.id}" aria-label="Change icon">${ic(archIc(h), "ti3d")}<i>✎</i></button><div class="grow"><div class="t">${h.pin ? "📌 " : ""}${esc(h.title)}</div><div class="d"><span class="badge st">${esc(h.status || "Idea")}</span> ${fmtDate(h.ts)} · ${esc((h.tags || []).join(", "))} · score ${h.score || "–"}</div>
+      : list.map(h => `<div class="card h-item"><button class="pick-ic" data-act="pickIcon" data-id="${h.id}" aria-label="Change icon">${ic(archIc(h), "ti3d")}<i>✎</i></button><div class="grow"><div class="t">${h.pin ? "📌 " : ""}${esc(h.title)}</div><div class="d"><span class="badge st">${esc(h.status || "Idea")}</span> ${fmtDate(h.ts)} · ${esc((h.tags || []).join(", "))} · ${h.score || "–"}%</div>
         <div class="btn-row"><button class="btn small primary" data-act="hOpen" data-id="${h.id}">Open</button><button class="btn small" data-act="hCopy" data-id="${h.id}">Copy</button><button class="btn small" data-act="hPin" data-id="${h.id}">${h.pin ? "Unpin" : "Pin"}</button><button class="btn small" data-act="hEdit" data-id="${h.id}">Folder & tags</button><button class="btn small" data-act="hDel" data-id="${h.id}">Delete</button></div></div></div>`).join("")}`;
   };
 
@@ -714,24 +550,20 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   const sw = (key, label, val, hint) => `<label class="switch"><span>${esc(label)}${hint ? `<br><span class="small muted">${esc(hint)}</span>` : ""}</span><input type="checkbox" data-set="${key}" ${val ? "checked" : ""}></label>`;
   const row = (label, control) => `<div class="switch"><span>${esc(label)}</span>${control}</div>`;
   VIEWS.settings = () => {
-    const allOn = KB.sections.every(([id]) => S.sections[id] !== false);
-    return `<div class="card"><h3>Prompt output</h3>
-        ${row("Default sentences", `<input type="number" data-set="sentences" min="14" max="100" value="${S.sentences}" style="width:96px">`)}
-        ${row("Target AI", sel("model", KB.models.map(m => [m.id, m.label]), S.model))}
-        ${row("Output format", sel("format", KB.formats, S.format))}
-        ${row("Tone / depth", sel("tone", KB.tones, S.tone))}
-        ${row("Framework", sel("framework", KB.frameworks, S.framework))}
-        ${sw("roleLine", "Include role line", S.roleLine, "'You are an expert…' at the top")}
-        ${sw("selfCheck", "Add self-check line", S.selfCheck, "'Check every section before answering'")}
+    return `<div class="card"><h3>Prompt</h3>
+        ${row("I mostly use", sel("model", KB.models.map(m => [m.id, m.label]), S.model))}
+        ${row("Format", sel("format", Writer.formats, S.format))}
+        ${sw("autoCopy", "Copy a new prompt at once", S.autoCopy)}
       </div>
-      <div class="card"><h3>Publisher details</h3><p class="small muted">Used in the release blocks of every prompt.</p>
-        ${[["brand", "Brand name"], ["email", "Contact email (privacy policy)"], ["repoBase", "GitHub Pages address"], ["pkg", "Package ID prefix"], ["products", "Products website"]].map(([k, l]) => `<label class="lbl">${esc(l)}</label><input type="text" data-set="pub.${k}" value="${attr((S.pub || {})[k] || KB.pubDefault[k])}">`).join("")}
-        <label class="lbl">My apps live on Google Play (one per line: Name | link)</label><textarea data-set="pub.apps" style="min-height:90px">${esc((S.pub || {}).apps || KB.pubDefault.apps)}</textarea></div>
-      <div class="card"><h3>Cleanup & checks</h3>
-        ${sw("onlineGrammar", "Online grammar check", S.onlineGrammar, "Uses the free LanguageTool service when online")}
-        ${sw("autoApply", "Auto-apply safe fixes", S.autoApply, "Skip the Accept / Keep step")}
+      <div class="card"><h3>My details</h3><p class="small muted">Optional. They are offered when you answer Yes to a question such as "Add your name, logo or website link?". They are never added to a prompt by themselves.</p>
+        ${[["brand", "Name or company"], ["url", "Website"], ["email", "Contact email"], ["host", "Web address where your apps are"], ["pkg", "Start of your package names, for example com.yourname"]].map(([k, l]) => `<label class="lbl" for="p-${k}">${esc(l)}</label><input id="p-${k}" type="text" data-set="prof.${k}" value="${attr((S.prof || {})[k] || "")}" autocapitalize="none">`).join("")}
+        <label class="lbl" for="p-apps">My published apps, one per line: Name | link</label><textarea id="p-apps" data-set="prof.apps" style="min-height:90px">${esc((S.prof || {}).apps || "")}</textarea></div>
+      <div class="card"><h3>Spelling</h3>
+        ${sw("onlineGrammar", "Check grammar online", S.onlineGrammar, "Sends your own answers to the free LanguageTool service when you are online")}
+        ${sw("autoApply", "Correct without asking", S.autoApply)}
+        <label class="lbl" for="p-pres">Words that must never be changed</label><textarea id="p-pres" data-set="preserve" placeholder="Names, separated by commas" style="min-height:70px">${esc(S.preserve || "")}</textarea>
       </div>
-      <div class="card"><h3>Gemini (optional)</h3><p class="small muted">A free key from Google AI Studio (aistudio.google.com) adds assisted rewrite, smarter coach answers and automatic Google Play name checks. The key is stored only on this phone.</p>
+      <div class="card"><h3>Gemini (optional)</h3><p class="small muted">A free key from Google AI Studio (aistudio.google.com) adds better suggestions, questions about your idea, a finished prompt inside the app and automatic name checks. The key is saved only on this device.</p>
         <input type="password" id="gkey" value="${attr(S.geminiKey)}" placeholder="Paste your Gemini API key" autocomplete="off">
         <div class="btn-row"><button class="btn small primary" data-act="keySave">Save & test key</button>${S.geminiKey ? `<button class="btn small" data-act="keyDel">Remove key</button>` : ""}</div>
         <p class="small muted" id="key-status">${S.geminiKey ? "Model: " + esc(S.geminiModel) : "No key saved."}</p></div>
@@ -742,26 +574,9 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
         ${sw("reduce", "Reduced motion", S.reduce, "Turns off animations")}
         ${sw("haptics", "Vibration on tap", S.haptics)}
       </div>
-      <details class="adv card"><summary>Advanced settings</summary>
-        <h3>14 prompt sections</h3>${sw("__allSections", "Lock all 14 sections ON", allOn)}
-        ${KB.sections.map(([id, l]) => sw("sections." + id, l, S.sections[id] !== false)).join("")}
-        <h3 style="margin-top:16px">Prompt extras</h3>
-        ${sw("slots", "Fill-in slots for empty answers", S.slots, "Empty answers become [[SLOTS]] you can fill later")}
-        <label class="lbl">Words the cleanup must never change</label><textarea data-set="preserve" placeholder="Etsy, HiProgress, my product names – separated by commas" style="min-height:70px">${esc(S.preserve || "")}</textarea>
-        <label class="lbl">My custom template (choose "My custom template" as output format)</label><textarea data-set="customTpl" placeholder="{{role}}&#10;App: {{app_name}}&#10;{{screens}}&#10;{{rules}}&#10;{{all}}&#10;{{final}}" style="min-height:110px">${esc(S.customTpl || "")}</textarea>
-        <p class="small muted">Placeholders: {{role}} {{app_name}} {{all}} {{final}} {{extras}} and every section: ${KB.sections.map(x => "{{" + x[0] + "}}").join(" ")}</p>
-        <div class="btn-row"><button class="btn small" data-act="openToolsSnip">${ic("puzzle")} Snippet mixer</button></div>
-        <h3 style="margin-top:16px">Future app defaults</h3>
-        ${row("Platform", sel("pwa.platform", [["android", "Android-first PWA"], ["cross", "Android + iOS PWA"], ["responsive", "Responsive website + PWA"]], S.pwa.platform))}
-        ${row("Caching", sel("pwa.cache", [["cache", "Offline-first (cache-first)"], ["network", "Network-first"], ["swr", "Stale-while-revalidate"]], S.pwa.cache))}
-        ${row("Touch targets", sel("pwa.touch", [["48", "48 × 48 px (Android)"], ["44", "44 × 44 px (compact)"]], S.pwa.touch))}
-        ${row("Orientation", sel("pwa.orientation", [["portrait", "Portrait first"], ["adaptive", "Portrait & landscape"]], S.pwa.orientation))}
-        <h3 style="margin-top:16px">Generator</h3>
-        ${sw("autoCopy", "Auto-copy prompt after generating", S.autoCopy)}
-        ${sw("focusLock", "Focus mode in the wizard", S.focusLock, "Hides the choices bar")}
+      <details class="adv card"><summary>More settings</summary>
         ${sw("contrast", "High contrast", S.contrast)}
         ${row("Card style", sel("card", [["soft", "Soft shadows"], ["flat", "Flat borders"]], S.card))}
-        ${row("Progress style", sel("progress", [["bar", "Bar"], ["dots", "Dots"], ["numeric", "Numbers only"]], S.progress))}
         ${row("History limit", sel("historyLimit", [["10", "Last 10"], ["25", "Last 25"], ["50", "Last 50"], ["0", "Unlimited"]], S.historyLimit))}
       </details>
       <div class="card"><h3>Data & app</h3>
@@ -782,54 +597,72 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   /* =========================================================
      ACTIONS
      ========================================================= */
-  function startWizard(a) { D = { a: a || newAnswers(), step: 0, cleaned: false, hid: null }; REV = null; RES = null; saveD(); go("wizard", { step: 0 }); }
-  function toStep(i) { stack[stack.length - 1].view === "wizard" ? go("wizard", { step: i }, { replace: true }) : go("wizard", { step: i }); }
+  function startWizard() { D = { a: I.blank(), page: "idea", hid: null, seen: {} }; REV = null; RES = null; lastProg = 0; saveD(); go("wizard", { p: "idea" }); }
+  function goPage(p, q) { go("wizard", { p }, { replace: stack[stack.length - 1].view === "wizard" }); if (q) { const c = $("#card-" + q); if (c) { c.scrollIntoView({ block: "center" }); c.classList.add("hit"); } } }
   const ACT = {
-    newPrompt: () => { if (D.a.idea && D.a.idea.trim() && !confirm("Start a new prompt? Your current draft will be replaced (saved prompts stay in History).")) return; startWizard(); },
-    continue: () => go("wizard", { step: D.step || 0 }),
-    surpriseStart: () => { const a = newAnswers(); a.idea = KB.surprise[Math.floor(Math.random() * KB.surprise.length)]; a.archetype = Engine.guessArchetype(a.idea); startWizard(a); D.step = 1; go("wizard", { step: 1 }, { replace: true }); },
-    surprise: () => { D.a.idea = KB.surprise[Math.floor(Math.random() * KB.surprise.length)]; saveD(); const t = $("#f-idea"); t.value = D.a.idea; updateDetected(); vib(); },
-    openSample: el => { const s = KB.samples[+el.dataset.i]; D = { a: Object.assign(newAnswers(), JSON.parse(JSON.stringify(s.a)), { appName: s.title, sentences: S.sentences }), step: STEPS.length - 1, cleaned: true, hid: null }; saveD(); RES = null; REV = null; resTab = "prompt"; RES = Engine.build(D.a, S); saveToHistory(); go("result", {}); },
-    pickArch: el => { const a = Engine.archetype(el.dataset.id); const A = D.a; A.archetype = a.id;
-      if (!A.online.length) { A.online = a.online.length ? a.online.slice() : ["None – fully offline"]; }
-      saveD(); vib(); toast(a.label + " – smart suggestions will be ready in every step"); go("wizard", { step: 1 }); },
-    setField: el => { const f = el.dataset.field; D.a[f] = el.dataset.val; saveD(); const t = $("#f-" + f); if (t) { t.value = D.a[f]; t.focus(); } vib(); },
-    cleanField: el => { const f = el.dataset.field; const c = Engine.clean(D.a[f]); D.a[f] = c.after; saveD(); const t = $("#f-" + f); if (t) t.value = c.after; toast(c.changes.length ? "Fixed: " + c.changes.slice(0, 3).join(", ") : "Looks good ✓"); },
-    rmScreen: el => { D.a.screens.splice(+el.dataset.i, 1); saveD(); rerender(); },
-    addScreen: el => { if (!D.a.screens.includes(el.dataset.val)) D.a.screens.push(el.dataset.val); saveD(); rerender(); vib(); },
-    addScreenInput: () => { const v = ($("#add-screen").value || "").trim(); if (!v) return; const nice = v.charAt(0).toUpperCase() + v.slice(1); if (!D.a.screens.includes(nice)) D.a.screens.push(nice); saveD(); rerender(); },
-    toggleMulti: el => { const f = el.dataset.field, v = el.dataset.val; const arr = D.a[f] || (D.a[f] = []);
-      const ix = arr.indexOf(v); if (ix >= 0) arr.splice(ix, 1); else { arr.push(v); if (f === "online") { if (v === "None – fully offline") D.a.online = [v]; else D.a.online = D.a.online.filter(x => x !== "None – fully offline"); } }
-      saveD(); vib(); rerender(); },
+    newPrompt: () => { if (D.a.idea && D.a.idea.trim() && !D.hid && !confirm("Start a new prompt? The answers you have not finished will be deleted.")) return; startWizard(); },
+    continue: () => go("wizard", { p: D.page || "idea" }),
+    openSample: el => { const s = SAMPLES[+el.dataset.i], a = I.blank(); a.name = s.name; a.idea = s.idea; Object.assign(a, pickD(I.detect(s.idea, s.name))); a.ans = JSON.parse(JSON.stringify(s.ans)); D = { a, page: "q-finish", hid: null, seen: {} }; REV = null; RES = build(); resTab = "prompt"; saveD(); go("result", {}); },
+    exIdea: el => { const t = I.type(el.dataset.id); D.a.idea = t.ex; D.fixed = false; redetect(); if (D.a.type !== t.id) ACT.setTypeQuiet(t.id); saveD(); const f = $("#i-idea"); f.value = t.ex; grow(f); f.scrollIntoView({ block: "center" }); vib(); },
+    setType: el => { const a = D.a, id = el.dataset.id; if (a.type !== id) { a.type = id; const m = I.rankTopics([a.idea, a.name].join(" ")).find(x => x.t === id); a.topic = m ? m.id : ""; if (id === "game") { const d = I.detect("game " + a.idea, a.name); a.genre = d.genre || "other"; a.lesson = d.lesson; } } D.fixed = true; RES = null; saveD(); vib(); rerender(); $("#view").scrollTop = 0; },
+    setTypeQuiet: id => { D.a.type = id; D.a.topic = ""; D.fixed = true; },
+    setA: el => { const q = I.Q[el.dataset.q]; let v = el.dataset.v; if (q.kind === "yes") v = v === "1"; D.a.ans[q.id] = v; RES = null; saveD(); vib(); rerender(true); if (q.extra && v) { const c = $("#card-" + q.id); if (c && c.nextElementSibling) c.nextElementSibling.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" }); } },
+    togA: el => { const k = el.dataset.q, cur = (I.val(D.a, k) || []).slice(), i = cur.indexOf(el.dataset.v); if (i >= 0) cur.splice(i, 1); else cur.push(el.dataset.v); const ord = I.opts(D.a, I.Q[k]).map(x => x[0]); D.a.ans[k] = ord.filter(x => cur.includes(x)); RES = null; saveD(); vib(); rerender(true); },
+    useSug: el => { D.a.ans[el.dataset.q] = el.dataset.v; RES = null; saveD(); vib(); rerender(true); },
+    useProf: el => { D.a.ans[el.dataset.q] = el.dataset.v; RES = null; saveD(); vib(); rerender(true); },
+    resetA: el => { delete D.a.ans[el.dataset.q]; RES = null; saveD(); rerender(true); },
     aiSug: async el => {
-      const f = el.dataset.field; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is thinking…`;
-      const form = { idea: "full app idea sentences starting with 'A' or 'An'", users: "noun phrases that describe a specific target user group, starting in lowercase, like 'busy parents who…'", problem: "clauses that describe the user's pain, starting in lowercase, like 'they forget…'", wow: "noun phrases describing one standout feature, starting in lowercase, like 'a glass that fills…'", retention: "clauses that complete the sentence 'People will come back because …', starting with 'they' or 'their'", icon: "launcher icon descriptions" }[f] || "short sentences";
+      const q = I.Q[el.dataset.q], a = D.a, multi = q.kind !== "text"; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is thinking…`;
       try {
-        const A = D.a; const ctx = { app_name: A.appName, idea: A.idea, users: A.users, problem: A.problem, wow: A.wow, screens: A.screens };
-        const t = await gemini(`You help people plan Android apps. Based on this app, write 10 different, specific, high-quality suggestions for the field "${f}". Each must fit this exact app and be written as ${form}. Do not end them with a period. Return JSON: {"items":["..."]}\nApp: ${JSON.stringify(ctx)}`, { json: true });
-        const j = parseJSON(t); const items = (j && j.items || []).map(x => String(x).trim().replace(/[.]+$/, "")).filter(Boolean).slice(0, 10);
-        if (!items.length) throw new Error("No suggestions returned – try again");
-        D.aiSug = D.aiSug || {}; D.aiSug[f] = items; saveD(); rerender(); toast("10 Gemini suggestions ready");
-      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Get 10 AI suggestions (Gemini)"; }
+        const t = await gemini(`You are a senior product designer. For the ${I.type(a.type).n.toLowerCase()} below, answer the question of an interview. Be specific to this idea, use exact rules and numbers where they help, and simple English with short sentences. No marketing words.\n\nQuestion: ${I.text(q, "q", a)}\n${I.text(q, "help", a)}\n${multi ? 'Return JSON {"items":["one complete answer; separate lines with \\n"]} with exactly 1 item.' : 'Return JSON {"items":["..."]} with 6 different answers, each at most 20 words, without a period at the end.'}\n\nCurrent draft:\n${Writer.render(Writer.write(a, S), "markdown").slice(0, 9000)}`, { json: true });
+        const j = parseJSON(t), items = ((j && j.items) || []).map(x => (Array.isArray(x) ? x.join("\n") : String(x)).trim()).filter(Boolean); if (!items.length) throw new Error("Gemini sent no answer. Please try again.");
+        if (D.a !== a) return; if (multi) { a.ans[q.id] = items[0]; toast("Filled in by Gemini. Please check it"); } else { D.sug = D.sug || {}; D.sug[q.id] = items.slice(0, 6); }
+        RES = null; saveD(); rerender(true);
+      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Try again"; }
     },
-    resetWeights: () => { S.budget = {}; saveS(); RES = null; rerender(); },
-    foldClq: () => { let n = 0; CLQ.forEach((q, k) => { const v = (document.querySelector(`[data-clq="${k}"]`) || {}).value || ""; if (v.trim()) { if (q.gem) D.a.idea = Engine.frag(D.a.idea) + "; " + Engine.frag(v); else Engine.fold(D.a, q, v); n++; } }); saveD(); RES = null; CLQ = Engine.clarify(D.a).map(q => Object.assign(q, { ans: "" })); if (!n) { toast("Type at least one answer"); return; } REV = null; toast(n + " answer" + (n > 1 ? "s" : "") + " folded into your prompt"); vib(); rerender(true); },
-    skipClq: () => { CLQ = []; rerender(true); },
-    aiClq: async el => { el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Thinking…`;
-      try { const t = await gemini(`Ask 5 short, specific clarifying questions that would most improve this Android app idea before building it. Return JSON {"items":["..."]}. App: ${JSON.stringify({ name: D.a.appName, idea: D.a.idea, users: D.a.users, problem: D.a.problem, wow: D.a.wow, screens: D.a.screens })}`, { json: true });
-        const j = parseJSON(t); const items = (j && j.items || []).slice(0, 5); if (!items.length) throw new Error("No questions returned");
-        CLQ = items.map((q, k) => ({ id: "g" + k, field: "idea", q: String(q), ph: "Your answer", ans: "", gem: true })); rerender(true);
-      } catch (e) { toast(e.message); el.disabled = false; } },
-    fillSlots: () => { const map = {}; document.querySelectorAll("[data-slot]").forEach(i => map[i.dataset.slot] = i.value); const before = RES.text; RES.text = Engine.fillSlots(RES.text, map); if (RES.text === before) { toast("Type a value for at least one slot"); return; } saveToHistory(); toast("Slots filled"); stack[stack.length - 1].params.instant = true; rerender(true); },
+    aiQs: async el => { const a = D.a; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is reading your answers…`;
+      try { const t = await gemini(`Read this draft of a build prompt. Ask the 5 questions whose answers would change the result most and that the draft does not answer. Short, in simple English, each answerable in one sentence. Return JSON {"items":["..."]}.\n\n${Writer.render(Writer.write(a, S), "markdown")}`, { json: true });
+        const items = ((parseJSON(t) || {}).items || []).slice(0, 5); if (!items.length) throw new Error("Gemini sent no questions. Please try again."); a.qa = [...(a.qa || []).filter(x => (x.a || "").trim()), ...items.map(q => ({ q: String(q), a: "" }))]; saveD(); rerender(true);
+      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Try again"; } },
+    goPage: el => goPage(el.dataset.p),
+    goQ: el => { const id = el.dataset.q, q = I.Q[id]; const p = id === "idea" || id === "name" ? "idea" : id === "type" || !q ? "type" : "q-" + q.g; if (sheetOpen) { closeSheet(); setTimeout(() => goPage(p, id), 320); } else goPage(p, id); },
+    prevStep: () => { const P = I.pages(D.a), i = pageIx(D.page), pv = stack[stack.length - 2]; if (i < 1) return; if (pv && pv.view === "wizard" && pv.params.p === P[i - 1].id) history.back(); else go("wizard", { p: P[i - 1].id }, { replace: true }); },
+    nextStep: () => {
+      const a = D.a; D.seen = D.seen || {}; D.seen[D.page] = 1;
+      if (D.page === "idea") { if (a.idea.trim().split(/\s+/).filter(Boolean).length < 3) { toast("Please describe your idea in a few more words"); $("#i-idea").focus(); return; } redetect(); }
+      saveD(); const P = I.pages(a), i = pageIx(D.page);
+      if (i >= P.length - 1) { REV = null; RES = null; go("review", {}); } else go("wizard", { p: P[i + 1].id });
+    },
+    preview: () => openSheet("All answers", answersTable("goQ") + `<p class="small muted">Tap a line to change it.</p>`),
+    rvAccept: el => { const x = REV.items[+el.dataset.k]; setF(x.field, x.after); x.status = "accepted"; saveD(); vib(); rerender(true); },
+    rvKeep: el => { REV.items[+el.dataset.k].status = "kept"; rerender(true); },
+    rvAcceptAll: () => { REV.items.forEach(x => { if (x.status === "pending") { setF(x.field, x.after); x.status = "accepted"; } }); saveD(); rerender(true); },
+    generate: () => { D.gem = ""; RES = build(); resTab = "prompt"; rememberDetails(); saveToHistory(); go("result", {}); if (S.autoCopy) copy(RES.text).then(ok => ok && toast("Prompt copied")); },
+    tab: el => { resTab = el.dataset.t; stack[stack.length - 1].params.instant = true; rerender(false); },
+    copyPrompt: async () => { const ok = await copy(curText()); if (!ok) { toast("Copying did not work. Select the text and copy it"); return; } vib(25); toast("Copied"); document.querySelectorAll(".copy-btn").forEach(b => { const old = b.dataset.old || b.innerHTML; b.dataset.old = old; b.innerHTML = "✓ Copied"; b.classList.add("copied"); setTimeout(() => { b.innerHTML = old; b.classList.remove("copied"); }, 2000); }); },
+    copyReq: async () => { if (await copy(Writer.request(D.a, S))) toast("Request copied"); },
+    share: async () => { const text = curText(); if (navigator.share) { try { await navigator.share({ title: D.a.name || "Build prompt", text }); } catch (e) { } } else { await copy(text); toast("Sharing is not available here. The text is copied"); } },
+    exportSheet: () => openSheet("Save as a file", `<div class="menu-list"><button data-act="dl" data-k="md">${ic("memo", "mi3d")}Markdown (.md)</button><button data-act="dl" data-k="txt">${ic("list", "mi3d")}Text (.txt)</button><button data-act="dl" data-k="json">${ic("saved", "mi3d")}Prompt and answers (.json)</button></div>`),
+    dl: el => { const k = el.dataset.k, base = fileSafe(D.a.name || D.a.idea), text = curText();
+      if (k === "txt") download(base + "-prompt.txt", text); if (k === "md") download(base + "-prompt.md", text, "text/markdown");
+      if (k === "json") download(base + "-prompt.json", JSON.stringify({ app: "PWA App Idea to Prompt Builder", version: VERSION, created: new Date().toISOString(), answers: D.a, prompt: text }, null, 2), "application/json");
+      closeSheet(); toast("Saved to Downloads"); },
+    openAI: async el => { const ai = el.dataset.ai, txt = el.dataset.req ? Writer.request(D.a, S) : curText(), url = { gemini: "https://gemini.google.com/app", chatgpt: "https://chatgpt.com/", claude: "https://claude.ai/new" }[ai];
+      const ok = await copy(txt); window.open(url, "_blank", "noopener"); toast(ok ? "Copied. Paste it into the chat" : "Copying did not work. Use the Copy button"); vib(); },
+    gemWrite: async el => { const a = D.a; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is writing, about a minute…`;
+      try { const t = await gemini(Writer.request(a, S, true)); if (!t) throw new Error("Gemini sent no text. Please try again."); if (D.a !== a) return; D.gem = t.replace(/^```\w*\n|\n```$/g, ""); resTab = "ai"; saveToHistory(); stack[stack.length - 1].params.instant = true; rerender(false); }
+      catch (e) { toast(e.message); el.disabled = false; el.textContent = "Try again"; } },
+    aiPolish: async el => { el.disabled = true; const old = el.innerHTML; el.innerHTML = `<span class="spin">◌</span> Gemini is reading…`;
+      try { const t = await gemini("Review this build prompt. List at most 6 concrete problems: rules that can be misunderstood, missing decisions, contradictions, wrong numbers. For each one write the better sentence. No praise.\n\n" + curText()); openSheet("Review by Gemini", `<div class="prose" style="white-space:pre-wrap">${esc(t)}</div><div class="btn-row"><button class="btn" data-act="copyText" data-t="${attr(t)}">Copy</button></div>`); }
+      catch (e) { toast(e.message); } el.disabled = false; el.innerHTML = old; },
     tokens: () => { const t = Engine.tokens(curText()); openSheet("Token estimate", `<p class="small muted">Rough estimate of how much of each AI's memory (context window) this prompt uses. ${t[0].w} words.</p>
         ${t.map(x => `<div class="brow" style="grid-template-columns:9.5em 1fr 5em"><span>${esc(x.m)}</span><span class="bt"><i style="transform:scaleX(${Math.max(0.02, x.pct / 100)})"></i></span><span class="num">${x.t.toLocaleString()}</span></div>`).join("")}
         <p class="small muted">Every model handles this size easily. Very small local models (8K context) should still fit prompts under about 6,000 tokens.</p>`); },
     openTools: () => go("tools", {}),
-    openToolsSnip: () => { toolTab = "snip"; go("tools", {}); },
     toolTab: el => { toolTab = el.dataset.t; rerender(); },
-    backToResult: () => { RES = Engine.build(D.a, S); saveToHistory(); const prev = stack[stack.length - 2]; if (prev && prev.view === "result") { prev.params.instant = true; history.back(); } else go("result", { instant: true }); },
-    toggleSnip: el => { const id = el.dataset.id; S.snippets = S.snippets || []; const i = S.snippets.indexOf(id); if (i >= 0) S.snippets.splice(i, 1); else S.snippets.push(id); saveS(); RES = null; vib(); rerender(); },
-    dlManifest: () => { download("manifest.json", Engine.manifest(D.a).json, "application/json"); toast("Saved to Downloads"); },
+    backToResult: () => { RES = build(); resTab = "prompt"; if (D.hid) saveToHistory(); const prev = stack[stack.length - 2]; if (prev && prev.view === "result") { prev.params.instant = true; history.back(); } else go("result", { instant: true }); },
+    toggleSnip: el => { const id = el.dataset.id, L = D.a.snip = D.a.snip || []; const i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); saveD(); RES = null; vib(); rerender(); },
+    dlManifest: () => { download("manifest.json", Engine.manifest(Writer.legacy(D.a)).json, "application/json"); toast("Saved to Downloads"); },
     hFilter: el => { hf = el.dataset.f; rerender(); },
     hEdit: el => { const h = H.find(x => x.id === el.dataset.id); if (!h) return; openSheet("Folder & tags", `<p class="small muted">${esc(h.title)}</p><label class="lbl">Folder (build status)</label>
         <div class="seg">${STATUSES.map(st => `<button class="${(h.status || "Idea") === st ? "on" : ""}" data-act="hSetStatus" data-id="${h.id}" data-s="${attr(st)}">${esc(st)}</button>`).join("")}</div>
@@ -846,106 +679,21 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
           <input type="text" readonly value="${attr(L.url)}" onclick="this.select()">
           <div class="btn-row"><button class="btn primary" data-act="copyText" data-t="${attr(L.url)}">${ic("link")} Copy link</button>${navigator.share ? `<button class="btn" data-act="nativeShareLink" data-u="${attr(L.url)}">${ic("outbox")} Share</button>` : ""}<button class="btn" data-act="dlQR">${ic("inbox")} QR image</button></div>`;
       } catch (e) { $("#sheet-body").innerHTML = `<p>Could not create the link: ${esc(e.message)}</p>`; } },
-    nativeShareLink: async el => { try { await navigator.share({ title: D.a.appName || "App idea", url: el.dataset.u }); } catch (e) { } },
-    dlQR: () => { const svg = document.querySelector(".qr svg"); if (svg) download(fileSafe(D.a.appName) + "-qr.svg", svg.outerHTML, "image/svg+xml"); },
-    setP: el => { const k = el.dataset.k; let v = el.dataset.v; if (v === "true" || v === "1") v = true; else if (v === "false" || v === "0") v = false; if (k === "ownIcon") v = !!v; D.a.project[k] = v; saveD(); RES = null; vib(); rerender(); },
-    toggleBlock: el => { const b = D.a.project.blocks; b[el.dataset.k] = b[el.dataset.k] === false; saveD(); RES = null; vib(); rerender(); },
-    toggleLink: el => { const L = D.a.project.links || (D.a.project.links = []); const i = L.indexOf(el.dataset.n); if (i >= 0) L.splice(i, 1); else L.push(el.dataset.n); saveD(); RES = null; vib(); rerender(); },
-    launchSuggest: () => { D.a.project.launcher = launcherGuess(); saveD(); rerender(); },
-    addScreenRev: el => { if (!D.a.screens.includes(el.dataset.val)) D.a.screens.push(el.dataset.val); saveD(); RES = null; vib(); toast(el.dataset.val + " added"); rerender(true); },
-    setStyle: el => { S.style = el.dataset.v; saveS(); RES = null; vib(); rerender(); },
-    setS: el => { let v = el.dataset.v; D.a.spec[el.dataset.k] = v === "1" ? true : v === "0" ? false : v; saveD(); RES = null; vib(); rerender(); },
-    toggleSB: el => { const k = el.dataset.k; D.a.spec[k] = D.a.spec[k] === false; saveD(); RES = null; vib(); rerender(); },
-    toggleDaily: el => { const X = D.a.spec; if (!X.daily) X.daily = Engine.specDefaults(D.a).daily.slice(); const i = X.daily.indexOf(el.dataset.id); if (i >= 0) X.daily.splice(i, 1); else X.daily.push(el.dataset.id); saveD(); RES = null; vib(); rerender(); },
-    toggleTech: el => { const X = D.a.spec; if (!X.techniques) X.techniques = KB.techniques.map(t => t[0]); const i = X.techniques.indexOf(el.dataset.t); if (i >= 0) X.techniques.splice(i, 1); else X.techniques.push(el.dataset.t); saveD(); RES = null; vib(); rerender(); },
-    useDef: el => { const k = el.dataset.k, Dd = Engine.specDefaults(D.a); if (k === "phases") D.a.spec.phases = Dd.phases.slice(); if (k === "versions") D.a.spec.versions = Dd.versions.join("\n"); saveD(); RES = null; rerender(); },
-    gemSpec: async el => {
-      const k = el.dataset.k, A = D.a; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is writing…`;
-      const ctx = JSON.stringify({ name: A.appName, idea: A.idea, users: A.users, problem: A.problem, wow: A.wow, retention: A.retention, screens: A.screens, levels: A.project.levels, items: A.project.items, spec: A.spec });
-      const ask = {
-        goal: `Return JSON {"diff":"what makes it different from similar apps, 1-2 sentences","rule":"the main design rule, 1-2 sentences","story":"a short story with 1-2 original characters (invented names), 2 sentences","units":"money and units used, short"}`,
-        wow: `Describe the wow moment as a short scene. Return JSON {"wowSteps":["Part 1 ...","Part 2 ...","Part 3 ..."],"wowShare":"text of a share card","wowWhen":"when the full scene plays and when a short version plays"}`,
-        loop: `Design one round. Return JSON {"minutes":"e.g. 2 to 3 minutes","phases":["5-7 steps of one round, each one sentence"],"stars":"how 3 stars are given","modelRules":["6-9 clear rules or formulas of the model, real and testable, not random"],"check":"one check example with simple round numbers as a small text table that the engine must reproduce exactly, plus the main lesson in one line","fair":["3-4 fair-play rules"]}`,
-        levels: `Design the chapters. Use ${+A.spec.chapters || (A.project.levels ? Math.round(A.project.levels / 10) : 10)} chapters for ${A.project.levels || 100} levels. Return JSON {"chapterRows":["Name | main lesson | new in the game", "..."],"goals":"comma list of 6-8 varied goal types","upgrades":"one sentence about upgrades","after":["3-4 things after the last level"]}`
-      }[k];
-      try {
-        const t = await gemini(`You are an expert game and app designer writing parts of a build prompt. Write in simple English with short sentences, specific to this exact app (no generic filler). App: ${ctx}\n${ask}`, { json: true });
-        const j = parseJSON(t); if (!j) throw new Error("No answer from Gemini – try again");
-        Object.keys(j).forEach(key => { let v = j[key]; if (key === "chapterRows" && Array.isArray(v)) v = v.join("\n"); if (["phases", "modelRules", "fair", "wowSteps", "after", "rhythm"].includes(key) && !Array.isArray(v)) v = String(v).split(/\n+/); D.a.spec[key] = v; });
-        saveD(); RES = null; toast("Gemini filled this step – edit anything"); rerender();
-      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Try Gemini again"; }
-    },
-    gemExpert: async el => { el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is writing the expert spec (about a minute)…`;
-      try { const t = await gemini("You are an expert game and app designer. Improve this build prompt for an AI coding tool. Keep every section, heading and rule, keep simple English and short sentences, and add specific, testable details for THIS app: real rules or formulas of the model, a check example with exact numbers, a detailed wow scene in parts, a chapter table with one lesson each, at least 40 concrete animations, and comeback features. Do not invent features that contradict the prompt. Return only the improved prompt text.\n\n" + RES.text);
-        if (!t) throw new Error("Empty answer"); D.gemSpec = t; saveD(); resTab = "gem"; stack[stack.length - 1].params.instant = true; rerender(); toast("Expert spec ready in the Gemini tab");
-      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "Expert spec with Gemini"; } },
-    toggleIcon: el => { const v = el.dataset.val; const arr = D.a.icons || (D.a.icons = []); const ix = arr.indexOf(v); if (ix >= 0) arr.splice(ix, 1); else arr.push(v); saveD(); vib(); rerender(); },
-    addMulti: el => { const f = el.dataset.field; const v = ($("#add-multi").value || "").trim(); if (!v) return; (D.a[f] = D.a[f] || []).push(v); saveD(); rerender(); },
-    setSent: el => { D.a.sentences = +el.dataset.n; saveD(); rerender(); },
-    setSetting: el => { S[el.dataset.key] = el.dataset.val; saveS(); vib(); rerender(); },
-    gostep: el => toStep(+el.dataset.i),
-    gostepId: el => { const i = STEPS.findIndex(s => s.id === el.dataset.id); go("wizard", { step: Math.max(0, i) }); },
-    gostepLabel: el => { const map = { "App type": "start", "App name": "idea", "Idea": "idea", "For whom": "users", "Problem": "problem", "Wow feature": "wow", "Comes back because": "retention", "Screens": "screens", "Online extras": "online", "Hard rules": "rules", "App settings": "settings", "App icon": "icon", "In-app icons": "icon", "Content": "content", "Audience & Play": "audience", "Sentences": "length" }; const i = STEPS.findIndex(s => s.id === map[el.dataset.l]); go("wizard", { step: Math.max(0, i) }); },
-    prevStep: () => { const prev = stack[stack.length - 2]; if (prev && prev.view === "wizard" && prev.params.step === D.step - 1) history.back(); else toStep(D.step - 1); },
-    nextStep: () => {
-      const st = STEPS[D.step];
-      if (st.field === "idea" && (D.a.idea || "").trim().length < 8) { toast("Please describe your idea first (or tap Surprise me)"); const t = $("#f-idea"); if (t) t.focus(); return; }
-      if (D.step >= STEPS.length - 1) { REV = null; RES = null; CLQ = null; go("review", {}); return; }
-      go("wizard", { step: D.step + 1 });
-    },
-    preview: () => openSheet("Your choices", `<table class="sum-table">${Engine.summary(D.a).map(([k, v]) => `<tr data-act="sheetGo" data-l="${attr(k)}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table><p class="small muted">Tap a row to jump to it.</p>`),
-    sheetGo: el => { closeSheet(); setTimeout(() => ACT.gostepLabel(el), 300); },
-    editAnswers: () => go("wizard", { step: 1 }),
-    rvAccept: el => { const x = REV.items[+el.dataset.k]; D.a[x.field] = x.after; x.status = "accepted"; saveD(); vib(); rerender(true); },
-    rvKeep: el => { const x = REV.items[+el.dataset.k]; D.a[x.field] = x.before; x.status = "kept"; saveD(); rerender(true); },
-    rvEdit: el => { REV.items[+el.dataset.k].status = "edit"; rerender(true); },
-    rvSave: el => { const k = +el.dataset.k, x = REV.items[k]; const v = document.querySelector(`[data-rvedit="${k}"]`).value; x.after = v; D.a[x.field] = v; x.d = Engine.diff(x.before, v); x.status = "accepted"; saveD(); rerender(true); },
-    rvAcceptAll: () => { REV.items.forEach(x => { if (x.status === "pending") { D.a[x.field] = x.after; x.status = "accepted"; } }); saveD(); rerender(true); },
-    rvGemini: async el => {
-      el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Rewriting…`;
-      try {
-        const fields = {}; REV_FIELDS.forEach(([f]) => { if (D.a[f]) fields[f] = D.a[f]; });
-        const t = await gemini(`Rewrite these answers about an app idea into clear, correct, specific English. Keep the user's meaning and keep them short. Do not invent new features. List any assumptions you made.\nReturn JSON: {"fields":{...same keys...},"assumptions":["..."]}\nAnswers: ${JSON.stringify(fields)}`, { json: true });
-        const j = parseJSON(t); if (!j || !j.fields) throw new Error("No rewrite returned");
-        Object.keys(j.fields).forEach(f => { const lab = (REV_FIELDS.find(r => r[0] === f) || [f, f])[1]; const before = D.a[f] || ""; const after = String(j.fields[f] || "").trim(); if (after && after !== before) { REV.items = REV.items.filter(x => x.field !== f); REV.items.push({ field: f, label: lab, before, after, d: Engine.diff(before, after), notes: [], src: "Gemini", status: "pending" }); } });
-        if (j.assumptions && j.assumptions.length) REV.items.push({ field: "_", label: "Assumptions made by Gemini", before: "", after: "", d: { a: "–", b: esc(j.assumptions.join(" · ")) }, notes: [], src: "Gemini", status: "kept" });
-        rerender(true); toast("Gemini suggestions ready – accept or keep each one");
-      } catch (e) { toast(e.message); el.disabled = false; el.textContent = "✨ Assisted rewrite with Gemini"; }
-    },
-    generate: () => { RES = Engine.build(D.a, S); resTab = "prompt"; saveToHistory(); go("result", {}); if (S.autoCopy) copy(RES.text).then(ok => ok && toast("Prompt copied!")); },
-    tab: el => { resTab = el.dataset.t; const p = stack[stack.length - 1].params; p.instant = true; rerender(); },
-    copyPrompt: async el => { const ok = await copy(curText()); if (!ok) { toast("Copy failed – select the text and copy"); return; } vib(25); toast("Copied!"); document.querySelectorAll(".copy-btn").forEach(b => { const old = b.dataset.old || b.innerHTML; b.dataset.old = old; b.innerHTML = "✓ Copied"; b.classList.add("copied"); setTimeout(() => { b.innerHTML = old; b.classList.remove("copied"); }, 2000); }); },
-    share: async () => { const title = D.a.appName || "App prompt"; if (navigator.share) { try { await navigator.share({ title, text: RES.text }); } catch (e) { } } else { await copy(RES.text); toast("Sharing isn't available here – prompt copied instead"); } },
-    exportSheet: () => openSheet("Save / export", `<div class="menu-list">
-        <button data-act="dl" data-k="txt"><span class="mi">📄</span>Prompt as .txt</button>
-        <button data-act="dl" data-k="md"><span class="mi">📝</span>Prompt as Markdown (.md)</button>
-        <button data-act="dl" data-k="json"><span class="mi">🧾</span>Bundle: prompt + answers + settings (.json)</button>
-      </div><p class="small muted">Every prompt is also kept automatically in Saved Prompts.</p>`),
-    dl: el => { const k = el.dataset.k, base = fileSafe(D.a.appName || D.a.idea);
-      if (k === "txt") download(base + "-prompt.txt", RES.text);
-      if (k === "md") download(base + "-prompt.md", `# ${D.a.appName || "App prompt"}\n\n` + RES.text, "text/markdown");
-      if (k === "json") download(base + "-bundle.json", JSON.stringify({ app: "PWA App Idea to Prompt Builder", version: VERSION, created: new Date().toISOString(), answers: D.a, settings: { model: S.model, format: S.format, tone: S.tone, framework: S.framework, sections: S.sections, pwa: S.pwa }, prompt: RES.text }, null, 2), "application/json");
-      closeSheet(); toast("Saved to Downloads"); },
-    openAI: async el => { const ai = el.dataset.ai; const txt = curText(); await copy(txt); const enc = encodeURIComponent(txt); const short = enc.length < 7000;
-      const url = ai === "gemini" ? "https://gemini.google.com/app" : ai === "chatgpt" ? (short ? "https://chatgpt.com/?q=" + enc : "https://chatgpt.com/") : (short ? "https://claude.ai/new?q=" + enc : "https://claude.ai/new");
-      toast(ai === "gemini" || !short ? "Prompt copied – paste it in the chat box" : "Prompt copied and opened"); vib(); window.open(url, "_blank", "noopener"); },
-    aiPolish: async el => { el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is reviewing…`;
-      try { const t = await gemini("Review this AI prompt for building an Android PWA. List up to 5 short, concrete improvements (missing details, unclear rules, risks). Do not rewrite the whole prompt.\n\n" + RES.text);
-        openSheet("Gemini review", `<div class="prose" style="white-space:pre-wrap">${esc(t)}</div><div class="btn-row"><button class="btn" data-act="copyText" data-t="${attr(t)}">📋 Copy review</button></div>`);
-      } catch (e) { toast(e.message); } el.disabled = false; el.textContent = "✨ Ask Gemini to review this prompt"; },
+    nativeShareLink: async el => { try { await navigator.share({ title: D.a.name || "App idea", url: el.dataset.u }); } catch (e) { } },
+    dlQR: () => { const svg = document.querySelector(".qr svg"); if (svg) download(fileSafe(D.a.name) + "-qr.svg", svg.outerHTML, "image/svg+xml"); },
     copyText: async el => { await copy(el.dataset.t); toast("Copied!"); },
     ask: el => ask(el.dataset.q),
     askInput: () => { const i = $("#chat-in"); const q = i.value; i.value = ""; ask(q); },
     clearChat: () => { CHAT = []; LS.set("pg.chat", CHAT); rerender(); },
     saveBank: el => { const m = CHAT[+el.dataset.k]; let q = ""; for (let k = +el.dataset.k - 1; k >= 0; k--) if (CHAT[k].me) { q = CHAT[k].t; break; } BANK.push({ q: q.toLowerCase(), a: m.t, src: m.src, ts: Date.now() }); LS.set("pg.bank", BANK); m.canSave = false; LS.set("pg.chat", CHAT); toast("Added to your bank – it now works offline"); rerender(true); },
     nameFind: () => { const n = ($("#nm").value || "").trim(); if (!n) { toast("Type an app name first"); return; } NAME.name = n; NAME.cards = [{ name: n }, ...Engine.nameVariants(n, 5).map(v => ({ name: v }))]; saveName(); vib(); rerender(); if (NAME.cards.length < 6) toast("Only " + (NAME.cards.length - 1) + " variants found – try a 2–3 word name"); },
-    nameFromDraft: () => { $("#nm").value = D.a.appName; ACT.nameFind(); },
+    nameFromDraft: () => { $("#nm").value = D.a.name; ACT.nameFind(); },
     nameRate: el => { const c = NAME.cards[+el.dataset.k]; c.rate = c.rate === el.dataset.r ? "" : el.dataset.r; saveName(); vib(); rerender(true); },
     nameGemini: () => nameGemini(),
-    nameUse: el => { const n = el.dataset.n; D.a.appName = n; const parts = NAME.cards.map(c => `${c.name} (${c.rate || c.crowd || "not checked"}${c.apps ? ", " + c.apps.length + " similar apps" : ""})`); D.a.research = `Name research on Google Play: chosen name ${n}; compared ${parts.join("; ")}`; saveD(); RES = null; toast("Name and research added to your prompt"); vib(); },
+    nameUse: el => { const n = el.dataset.n; D.a.name = n; const parts = NAME.cards.map(c => `${c.name} (${c.rate || c.crowd || "not checked"}${c.apps ? ", " + c.apps.length + " similar apps" : ""})`); D.a.research = `Name research on Google Play: chosen name ${n}; compared ${parts.join("; ")}`; saveD(); RES = null; toast("Name and research added to your prompt"); vib(); },
     nameClear: () => { NAME = { name: "", cards: [] }; saveName(); rerender(); },
     savedView: el => { S.savedView = el.dataset.v; saveS(); vib(); rerender(); },
-    hOpen: el => { const h = H.find(x => x.id === el.dataset.id); if (!h) return; D = { a: Object.assign(newAnswers(), h.a), step: STEPS.length - 1, cleaned: true, hid: h.id }; saveD(); RES = { text: h.prompt, count: Engine.countSentences(h.prompt), asked: h.a.sentences, words: h.prompt.split(/\s+/).length, tokens: Math.ceil(h.prompt.length / 4) }; resTab = "prompt"; go("result", { instant: true }); },
+    hOpen: el => { const h = H.find(x => x.id === el.dataset.id); if (!h) return; D = { a: I.migrate(JSON.parse(JSON.stringify(h.a))), page: "q-core", hid: h.id, seen: {}, fixed: true, gem: h.gem || "" }; REV = null; saveD(); RES = { text: h.prompt }; resTab = "prompt"; go("result", { instant: true }); },
     hCopy: async el => { const h = H.find(x => x.id === el.dataset.id); if (h && await copy(h.prompt)) { toast("Copied!"); vib(); } },
     hPin: el => { const h = H.find(x => x.id === el.dataset.id); h.pin = !h.pin; saveH(); rerender(true); },
     hDel: el => { if (!confirm("Delete this saved prompt?")) return; H = H.filter(x => x.id !== el.dataset.id); saveH(); rerender(true); },
@@ -955,13 +703,13 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     keyDel: () => { S.geminiKey = ""; saveS(); rerender(); toast("Key removed"); },
     checkUpdate: async () => { const ico = $("#upd-ico"); ico.classList.add("spin"); try { const r = await navigator.serviceWorker.getRegistration(); if (r) { await r.update(); setTimeout(() => { ico.classList.remove("spin"); if (!r.waiting && !r.installing) toast("You have the latest version"); }, 1200); } else { ico.classList.remove("spin"); toast("Updates work when the app is opened from its website"); } } catch (e) { ico.classList.remove("spin"); toast("Could not check now"); } },
     forceReload: async () => { if (!confirm("Clear the app cache and reload? Your saved prompts stay.")) return; try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); const r = await navigator.serviceWorker.getRegistration(); if (r) await r.unregister(); } catch (e) { } location.reload(); },
-    resetSettings: () => { if (!confirm("Reset all settings to default? Saved prompts stay.")) return; const key = S.geminiKey; S = merge(DEF, {}); S.geminiKey = key; saveS(); applyTheme(); rerender(); toast("Settings reset"); },
+    resetSettings: () => { if (!confirm("Reset all settings to default? Saved prompts stay.")) return; const key = S.geminiKey, prof = S.prof; S = merge(DEF, {}); S.geminiKey = key; S.prof = prof; saveS(); applyTheme(); rerender(); toast("Settings reset"); },
     clearHistory: () => { if (!confirm("Delete ALL saved prompts? This cannot be undone.")) return; H = []; saveH(); toast("Saved prompts cleared"); rerender(); },
     factory: () => { if (!confirm("Full factory reset: delete settings, drafts, history, chat and your Gemini key? This cannot be undone.")) return; Object.keys(localStorage).filter(k => k.startsWith("pg.")).forEach(k => localStorage.removeItem(k)); location.reload(); },
     menu: () => openSheet("Menu", `<div class="menu-list">
         <button data-act="m" data-v="home">${ic("home", "mi3d")}Home</button>
         <button data-act="m" data-v="new">${ic("sparkles", "mi3d")}New prompt</button>
-        <button data-act="m" data-v="samples">${ic("books", "mi3d")}Sample projects</button>
+        <button data-act="m" data-v="samples">${ic("books", "mi3d")}Examples</button>
         <button data-act="m" data-v="name">${ic("search", "mi3d")}Name & Market Check</button>
         <button data-act="m" data-v="coach">${ic("chat", "mi3d")}Prompt Coach</button>
         <button data-act="m" data-v="history">${ic("saved", "mi3d")}Saved Prompts</button>
@@ -979,7 +727,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
         <div class="btn-row"><a class="btn small" href="privacy-policy.html" target="_blank" rel="noopener">Privacy policy</a><a class="btn small" href="https://products.hiprogress.com" target="_blank" rel="noopener">HiProgress products</a></div>
         <h3>What's new</h3><ul class="small">${CHANGELOG.map(c => `<li>${esc(c)}</li>`).join("")}</ul>`)
   };
-  function rerender(keepScroll) { const y = $("#view").scrollTop; const cur = stack[stack.length - 1]; if (cur.view === "result" || cur.view === "wizard") cur.params.instant = true; dir = 0; render(); if (keepScroll !== false) $("#view").scrollTop = y; }
+  function rerender(keep) { const v = $("#view"), y = v.scrollTop, cur = stack[stack.length - 1]; if (cur.view === "result") cur.params.instant = true; dir = 0; render(); const pg = v.firstElementChild; if (pg) pg.classList.remove("enter", "enter-back"); if (keep !== false) v.scrollTop = y; }
 
   /* ---------------- share link + QR (V4) ---------------- */
   const SHARE_BASE = () => location.protocol.startsWith("http") ? location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "") : "https://dmkrim.github.io/prompt-generator/";
@@ -991,8 +739,9 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     return z + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
   async function makeShare() {
-    const A = D.a; const sum = { t: A.appName || "App idea", i: A.idea, u: A.users, p: A.problem, w: A.wow, r: A.retention, s: A.screens, o: A.online, h: A.rules, ic: A.icon, sc: RES ? Engine.score(A, S, { cleaned: D.cleaned }).score : null };
-    const url = SHARE_BASE() + "share.html#" + await pack(Object.assign({ pr: RES ? RES.text : "" }, sum));
+    const a = D.a, g = k => I.asked(a).some(q => q.id === k) ? I.val(a, k) : "", names = I.lines(g("screens")).map(x => x.split("|")[0].trim());
+    const sum = { t: a.name || "App idea", i: a.idea, u: g("users"), p: g("problem"), w: g("key"), s: names, h: I.lines(g("rules")), k: (I.type(a.type) || {}).n };
+    const url = SHARE_BASE() + "share.html#" + await pack(Object.assign({ pr: curText() }, sum));
     let qrUrl = url; if (url.length > 1000) qrUrl = SHARE_BASE() + "share.html#" + await pack(sum);
     if (qrUrl.length > 1000) qrUrl = SHARE_BASE() + "share.html#" + await pack({ t: sum.t, i: sum.i, u: sum.u, p: sum.p, w: sum.w, s: sum.s });
     return { url, qrUrl, full: !!RES };
@@ -1013,7 +762,7 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
     const v = b.dataset.nav; vib(); const cur = stack[stack.length - 1].view;
     if (sheetOpen) closeSheet();
     if (v === "home") { goHome(); return; }
-    if (v === "new") { if (["wizard", "review", "result"].includes(cur)) return; if (D.a.idea && D.a.idea.trim()) go("wizard", { step: D.step || 0 }, { root: true }); else startWizard(); return; }
+    if (v === "new") { if (["wizard", "review", "result"].includes(cur)) return; if (D.a.idea && D.a.idea.trim()) go("wizard", { p: D.page || "idea" }, { root: true }); else startWizard(); return; }
     if (cur === v) return; go(v, {}, { root: true });
   }));
   $("#menu-btn").addEventListener("click", () => ACT.menu());
@@ -1021,39 +770,28 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   $("#sheet-backdrop").addEventListener("click", () => closeSheet());
   document.addEventListener("input", e => {
     const t = e.target;
-    if (t.dataset.field) { D.a[t.dataset.field] = t.value; saveD(); RES = null; if (t.dataset.field === "idea") updateDetected(); if (t.dataset.field === "appName") { updateNameCount(); const c2 = $("#name-count2"); if (c2) { c2.textContent = t.value.length + " / 30"; c2.classList.toggle("bad", t.value.length > 30); } } return; }
-    if (t.dataset.sfield) { const k = t.dataset.sfield; D.a.spec[k] = t.dataset.list && ["phases", "modelRules", "fair", "wowSteps", "rhythm", "after"].includes(k) ? t.value.split(/\n+/).map(x => x.trim()).filter(Boolean) : t.value; saveD(); RES = null; return; }
-    if (t.dataset.pfield) { const k = t.dataset.pfield; D.a.project[k] = t.value; saveD(); RES = null;
-      if (["items", "levels", "perLevel"].includes(k)) { const w = $("#cc-warn"); if (w) w.innerHTML = ccWarn(); }
-      if (k === "launcher") { const c = $("#launch-count"); c.textContent = t.value.length + " / 14"; c.classList.toggle("bad", t.value.length > 14); }
-      if (k === "repo") { const pv = $("#repo-prev"); const pub = Object.assign({}, KB.pubDefault, S.pub || {}); if (pv) pv.textContent = "Address: https://" + pub.repoBase + "/" + Engine.slug(t.value || D.a.appName) + "/"; }
-      return; }
-    if (t.id === "f-sent" || t.id === "f-sent-n") { const v = Math.max(Engine.enabledSections(S).length, Math.min(100, +t.value || 0)); D.a.sentences = v; saveD(); RES = null; const o = t.id === "f-sent" ? $("#f-sent-n") : $("#f-sent"); if (o) o.value = v; document.querySelectorAll('[data-act="setSent"]').forEach(c => c.classList.toggle("on", +c.dataset.n === v)); drawBudget(); return; }
-    if (t.id === "q-len") { $("#q-len-v").textContent = t.value; return; }
-    if (t.dataset.weight) { S.budget = S.budget || {}; S.budget[t.dataset.weight] = +t.value; saveS(); RES = null; const o = $("#w-" + t.dataset.weight); if (o) o.textContent = t.value; drawBudget(); return; }
-    if (t.dataset.clq != null && CLQ) { CLQ[+t.dataset.clq].ans = t.value; return; }
+    if (t.classList.contains("auto")) grow(t);
+    if (t.dataset.own === "idea" || t.dataset.own === "name") { D.a[t.dataset.own] = t.value; RES = null; saveD(); updateNameCount(); return; }
+    if (t.dataset.ans) { const k = t.dataset.ans; D.a.ans[k] = I.Q[k].kind === "num" ? (t.value === "" ? "" : +t.value) : t.value; RES = null; saveD(); const c = t.closest(".qq"), g = c && c.querySelector(".tag"); if (g) { g.textContent = "Your answer"; g.classList.add("mine"); } return; }
+    if (t.dataset.qa != null) { D.a.qa[+t.dataset.qa].a = t.value; RES = null; saveD(); return; }
+    if (t.id === "q-len") { S.sentences = +t.value; const r = Writer.short(Writer.write(D.a, S), S.sentences); $("#q-len-v").textContent = r.count; const b = $("#pbox"); if (b) b.textContent = r.text; return; }
     if (t.id === "nm") { const n = t.value.length; const c = $("#nm-count"); c.textContent = n + " / 30"; c.classList.toggle("bad", n > 30); $("#nm-notes").innerHTML = t.value.trim() ? Engine.nameNotes(t.value).map(x => `<div class="note ${x.bad ? "bad" : ""}">${x.bad ? "⚠" : "✓"} ${esc(x.t)}</div>`).join("") : ""; return; }
     if (t.id === "hq") { hq = t.value; const pos = t.selectionStart; rerender(); const n = $("#hq"); n.focus(); n.setSelectionRange(pos, pos); return; }
   });
   document.addEventListener("change", e => {
     const t = e.target;
-    if (t.id === "q-len") { D.a.sentences = +t.value; saveD(); RES = Engine.build(D.a, S); saveToHistory(); stack[stack.length - 1].params.instant = true; rerender(); toast(RES.count + " sentences"); return; }
-    if (t.dataset.pselect) { D.a.project[t.dataset.pselect] = t.value; saveD(); RES = null; const r = $("#p-catr"); if (r) r.placeholder = KB.catReason[t.value] || ""; return; }
+    if (t.id === "q-len") { saveS(); rerender(true); return; }
+    if (t.dataset.own === "topic") { D.a.topic = t.value; D.fixed = true; RES = null; saveD(); rerender(true); return; }
+    if (t.dataset.chap) { const L = D.a.hide = D.a.hide || [], i = L.indexOf(t.dataset.chap); if (i >= 0) L.splice(i, 1); else L.push(t.dataset.chap); RES = null; saveD(); return; }
     if (t.dataset.actChange === "simOff") { D.simOff = t.checked; saveD(); rerender(true); return; }
     if (t.dataset.set) {
-      const key = t.dataset.set; let v = t.type === "checkbox" ? t.checked : t.value;
-      if (key === "__allSections") { KB.sections.forEach(([id]) => S.sections[id] = v ? true : (id === "screens" || id === "what")); }
-      else if (key.includes(".")) { const [a, b] = key.split("."); S[a] = S[a] || {}; S[a][b] = v; }
-      else { if (key === "sentences") v = Math.max(14, Math.min(100, +v || 22)); S[key] = v; }
-      if (key.startsWith("sections") || key === "__allSections") { const min = Engine.enabledSections(S).length; if (min < 1) { S.sections.what = true; } }
+      const key = t.dataset.set, v = t.type === "checkbox" ? t.checked : t.value;
+      if (key.includes(".")) { const [a, b] = key.split("."); S[a] = S[a] || {}; S[a][b] = v; } else S[key] = v;
       saveS(); applyTheme(); RES = null; vib();
-      const cur = stack[stack.length - 1].view; if (cur === "settings" && (key.startsWith("sections") || key === "__allSections")) rerender();
     }
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.id === "chat-in") { e.preventDefault(); ACT.askInput(); }
-    if (e.key === "Enter" && e.target.id === "add-screen") { e.preventDefault(); ACT.addScreenInput(); }
-    if (e.key === "Enter" && e.target.id === "add-multi") { e.preventDefault(); ACT.addMulti(document.querySelector('[data-act="addMulti"]')); }
     if (e.key === "Enter" && e.target.id === "nm") { e.preventDefault(); ACT.nameFind(); }
   });
   function netBadge() { const b = $("#net-badge"); b.classList.toggle("off", !online()); b.title = online() ? "Online" : "Offline – everything still works except web helpers"; }
@@ -1085,5 +823,5 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   if (lastV && lastV !== VERSION) setTimeout(() => ACT.about(), 600);
   LS.set("pg.version", VERSION);
   initSW();
-  window.__pg = { Engine, S: () => S, D: () => D, H: () => H, go, ACT };
+  window.__pg = { S: () => S, D: () => D, H: () => H, go, ACT };
 })();
