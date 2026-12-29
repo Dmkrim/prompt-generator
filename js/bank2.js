@@ -36,6 +36,7 @@
     journal: ["The first screen shows one question, for example 'What was easier today than expected?'", "The answer field is directly below, with the keyboard open", "'Another question' changes it, at most three times"],
     notes: ["The app opens with an empty note, and the keyboard is ready", "The first line becomes the title by itself", "Going back saves the note. An empty note disappears"],
     catalog: ["The first screen asks 'What do you need it for?' and shows uses as pictures", "Typing 'headphones' also finds the wall hook, because each product has a list of uses", "The result shows first why it fits, then the name"],
+    scout: ["Each entry is compared with the saved criteria", "The strongest reason becomes one sentence on the card, for example 'Free, without ads, rated 4.6 by 1,200 people'", "A tap on the sentence shows all criteria with a check mark or a cross"],
     guide: ["Three questions with large buttons: Who? How long? What weather?", "The app shows 5 places, each with one sentence why it fits", "'Other ideas' shows the next 5"],
     appoint: ["The calendar shows only days with free times", "A tap on a day shows the times as large buttons, sorted by morning and afternoon", "While the customer types the name, the time is held for 5 minutes and the rest of the time is shown"],
     club: ["News from admins has its own place at the top until the member has opened it", "The admin sees how many members have read it, without names", "Discussions are below and never push news away"],

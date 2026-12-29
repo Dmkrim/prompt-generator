@@ -22,7 +22,7 @@
     const T = I.type(a.type) || I.types[3], K = I.know(a), t = T.id;
     const game = t === "game", site = t === "website", teach = I.teach(a), G = game ? I.G(a) : null, L = I.L(a);
     const name = one(a.name) || (a.type === "website" ? "[name]" : "[app name]");
-    const server = !site && I.isServer(a), cloud = v("store") === "cloud";
+    const server = !site && I.isServer(a), cloud = v("store") === "cloud", acc = server && (cloud || ["booking", "community"].includes(t)), src = I.need(a), way = src ? v("feed") : "";
     const noun = { game: teach ? "learning game" : "game", learning: "learning app", tracker: "tracking app", utility: "tool", planner: "planning app", notes: "writing app", business: "business app", directory: "catalog app", booking: "booking app", community: "community app", wellbeing: "wellbeing app", assistant: "AI assistant", website: "website" }[t];
     const C = [], open = [];
     const add = (id, title, b) => { b = b.filter(x => x && (x.p || x.h || x.pre || (x.ul && x.ul.length) || (x.ol && x.ol.length) || x.table)); while (b.length && b[b.length - 1].h) b.pop(); if (b.length) C.push({ id, t: title, b }); };
@@ -45,7 +45,7 @@
 
     /* scope */
     let out = lines(v("out"));
-    if (server) out = out.filter(x => !/\b(accounts?|sync|cloud|teams?)\b/i.test(x));
+    if (acc) out = out.filter(x => !/\b(accounts?|sync|cloud|teams?)\b/i.test(x));
     if (["once", "sub"].includes(v("earn"))) out = out.filter(x => !/\b(payments?|purchases?|subscriptions?)\b/i.test(x));
     if (out.length) add("scope", "Not in the first version", [{ ul: out.map(uc) }, { p: "Don't add features that are not in this document. Put good ideas in a short list at the end of your answer." }]);
 
@@ -65,6 +65,18 @@
     if (!site && !game) {
       const data = lines(v("data"));
       if (data.length) add("data", "Data", [{ ul: data }, { p: "Give each entry its own id and a date of the last change. Check every value before it is saved, and explain a problem next to the field." }]);
+    }
+
+    if (src) {
+      const from = one(v("feedFrom")); if (!from && way !== "hand") open.push("the exact source of the data, with its address");
+      add("source", "Where the data comes from", [{ ul: [
+        way !== "hand" && `Source: ${from || src.from}`, way !== "hand" && `What I know: ${src.why}`,
+        ...({ daily: ["A script runs once a day, for example with GitHub Actions. It collects the entries and writes one data file. The app only reads this file", "If the script fails or finds much less than the day before, the last good list stays"],
+          server: ["The app asks only my small server. The server asks the source, keeps each result for a few hours and limits the number of requests", "Keys and passwords are only on the server, never in the app"],
+          open: ["The app asks an open service directly. Name the service, its free limits and whether it needs a key. A key that must stay secret needs a server, so tell me before you build", "Keep the last result, so that the same question is not asked again and again"],
+          hand: ["I keep the entries in one data file. Explain how I add, change and remove an entry, and check the file for mistakes when the app starts"] }[way] || []),
+        "The app shows the date of the last update", "Never invent entries. Examples for testing are clearly marked and are removed at the end"].filter(Boolean) },
+        way !== "hand" && { h: "Do this first, before you build the app" }, way !== "hand" && { ol: ["Check what the source officially offers and what its terms of use allow. Tell me the result in plain words.", "Get 10 real entries in the way described above and show them to me.", "If this doesn't work or isn't allowed, stop and suggest another way. Don't build the app around data that you can't get."] }]);
     }
 
     /* type chapters */
@@ -116,7 +128,7 @@
     }
     if (t === "directory") {
       const f = lines(v("filters")), ac = v("action"); if (!f.length) open.push("which filters are really useful"); if (!one(ac)) open.push("what people should do in the end (call, open a link, save)");
-      add("type", "Content and search", [{ ul: [f.length && `Filters: ${and(f)}`, one(ac) && `Main action of each entry: ${one(ac)}`, +v("amount") ? `About ${v("amount")} entries at the start` : "", { ai: "You write the first entries as clearly marked examples. I replace them with real ones", me: "I give you the entries as a file. Tell me which columns you need", user: "Users add entries themselves" }[v("source")], `Content changes: ${lc(lab("update"))}. ${v("update") === "rare" ? "Keep it in one data file" : "Keep it in one data file that the app loads fresh when it is online, with the last version saved for offline use"}`, "Search shows results while typing and accepts small mistakes"].filter(Boolean) }]);
+      add("type", "Content and search", [{ ul: [f.length && `Filters: ${and(f)}`, one(ac) && `Main action of each entry: ${one(ac)}`, +v("amount") ? `About ${v("amount")} entries at the start` : "", src ? "" : { ai: "You write the first entries as clearly marked examples. I replace them with real ones", me: "I give you the entries as a file. Tell me which columns you need", user: "Users add entries themselves" }[v("source")], v("update") && `Content changes: ${lc(lab("update"))}. ${v("update") === "rare" ? "Keep it in one data file" : "Keep it in one data file that the app loads fresh when it is online, with the last version saved for offline use"}`, "Search shows results while typing and accepts small mistakes"].filter(Boolean) }]);
     }
     if (t === "booking") {
       const o = lines(need("offer", "what can be booked, with lengths")), h = need("hours", "opening hours and breaks");
@@ -173,8 +185,8 @@
       { yes: "Works completely without internet after the first start. All files are in the app, nothing loads from other websites", part: "Without internet the app opens, shows the last data and says clearly what is not possible now", no: "Needs internet. Without it, show a clear message and a retry button" }[v("offline")],
       v("offline") !== "no" ? "Service worker with a version number. When a new version is ready, show a small 'Update' message and don't interrupt the user" : "",
       cloud ? "Data in an account on a server. The app shows changes at once and sends them later if there is no internet" : `Data on the phone${media ? " in IndexedDB (photos don't fit into localStorage)" : ""}, saved after every change. Backup and restore as a file. Save a version number with the data, so later versions can still read it`,
-      server ? `Server: ${{ you: "suggest one service, with its free limits and the costs after that, and wait for my OK", firebase: "Firebase", supabase: "Supabase", own: "my own server. Tell me what it needs" }[v("backend")] || "suggest one"}. The server checks all rights, never only the app` : "",
-      server && (cloud || t === "community") ? "Sign in with as little data as possible. Users can export and delete their data inside the app" : "",
+      server ? `Server: ${{ you: "suggest one service, with its free limits and the costs after that, and wait for my OK", firebase: "Firebase", supabase: "Supabase", own: "my own server. Tell me what it needs" }[v("backend")] || "suggest one"}${acc ? ". The server checks all rights, never only the app" : ". No accounts"}` : "",
+      acc ? "Sign in with as little data as possible. Users can export and delete their data inside the app" : "",
       REM, v("platform") !== "all" ? "The phone's back button goes one step back and never closes the app by accident" : "",
       game ? "Rules and calculations are in their own file without graphics, so they can be tested alone. Fixed time steps, so the game runs the same on every phone" : "Calculations are in their own file without screen code, so they can be tested alone",
       game && three ? "3D: Three.js inside the app files. Target 60 frames per second on a normal phone and never under 30. First reduce shadows and particles, then models" : game ? "60 frames per second on a normal phone" : "",
@@ -214,7 +226,9 @@
       teach && game ? "All explanations use the real numbers of the round" : "",
       site ? "All links, the phone number and the contact way work" : "The main path works from start to end, also after closing and opening the app again",
       !site && v("offline") !== "no" && "Start in flight mode, and what the app says there",
-      server && "A user cannot read or change data of another user, even with a direct request to the server",
+      src && way !== "hand" && "The source gives no answer or an empty list: the last list stays, with its date",
+      src && way !== "hand" && "Open 5 random entries at the source: name, link and details are right",
+      acc && "A user cannot read or change data of another user, even with a direct request to the server",
       t === "booking" && "Two bookings for the same time at the same moment: only one succeeds",
       t === "learning" && v("source") === "ai" && "Every question has exactly one right answer",
       !site && v("platform") !== "all" && "The back button on every screen",
@@ -224,7 +238,7 @@
     /* working together */
     const VS = game ? [`V1: ${+v("levels") >= 20 ? "the first chapter" : "one complete round"} with rules, controls, sound and the special feature. I test if it is fun`, `V2: ${+v("levels") ? "all levels" : "all content"} and everything that brings players back`, `V3: settings, special cases, speed${R.length ? " and publishing" : " and the final check"}`]
       : site ? ["V1: structure, texts and the look of the first screen", "V2: all sections with real content", `V3: search, speed, special cases${R.length ? " and publishing" : ""}`]
-        : [`V1: the main path with ${server ? "the server and its rights" : "saved data"}, simple but complete`, "V2: all screens and the special feature", `V3: settings, ${server ? "" : "backup, "}special cases${R.length ? " and publishing" : " and the final check"}`];
+        : [`V1: the main path with ${acc ? "the server and its rights" : src && way !== "hand" ? "real data from the source" : "saved data"}, simple but complete`, "V2: all screens and the special feature", `V3: settings, ${acc ? "" : "backup, "}special cases${R.length ? " and publishing" : " and the final check"}`];
     const TONE = { none: "I don't program. Explain every step that I have to do, in plain words, as a table with Step 1, Step 2 and so on", some: "I know a little about programming. Explain steps that I have to do as a table with Step 1, Step 2 and so on", dev: "I am a developer. Keep explanations short and give reasons for important technical decisions" }[v("know2")];
     add("work", "How we work", [
       v("build") === "once" ? { p: "Build everything in one go." } : { p: "Build in versions. Stop after each version and wait for my OK." }, v("build") !== "once" && { ol: VS.map(end) },
@@ -240,8 +254,8 @@
   };
 
   /* ---------- formats ---------- */
-  W.formats = [["auto", "Best for the chosen AI"], ["markdown", "Markdown"], ["plain", "Plain text"], ["xml", "Markdown in XML tags"], ["json", "JSON"]];
-  W.fmt = S => { const f = (S || {}).format || "auto"; if (W.formats.some(x => x[0] === f) && f !== "auto") return f; return (S || {}).model === "claude" ? "xml" : "markdown"; };
+  W.formats = [["markdown", "With headings"], ["plain", "Simple text"], ["xml", "With labels like <goal>"], ["json", "JSON, for programs"]];
+  W.fmt = S => { const f = (S || {}).format; return W.formats.some(x => x[0] === f) ? f : "markdown"; };
   const cell = s => String(s).replace(/\|/g, "/");
   const block = (b, md) => b.p ? b.p : b.h ? (md ? `**${b.h}**` : b.h + (/[:?]$/.test(b.h) ? "" : ":")) : b.pre ? b.pre : b.ul ? b.ul.map(x => "- " + x).join("\n") : b.ol ? b.ol.map((x, i) => `${i + 1}. ${x}`).join("\n")
     : b.table ? (md ? [b.table[0], b.table[0].map(() => "---"), ...b.table.slice(1)].map(r => "| " + r.map(cell).join(" | ") + " |").join("\n") : b.table.slice(1).map(r => "- " + r.map((c, i) => c ? (i ? `${b.table[0][i].toLowerCase()}: ${c}` : c) : "").filter(Boolean).join("; ")).join("\n")) : "";
@@ -293,7 +307,10 @@
     return { score: Math.round(got / max * 100), rows };
   };
   W.conflicts = a => {
-    const v = id => { const q = I.Q[id]; return I.ids(a).includes(id) && (!q.when || q.when(a)) ? I.val(a, id) : undefined; }, o = [], c = (m, g) => o.push({ m, g });
+    const v = id => { const q = I.Q[id]; return I.ids(a).includes(id) && (!q.when || q.when(a)) ? I.val(a, id) : undefined; }, o = [], c = (m, g) => o.push({ m, g }), n = I.need(a);
+    if (n && a.type !== "directory") { const d = I.detect(a.idea, a.name); if (d.type === "directory") c("Your idea sounds like a finder: it looks for things that exist somewhere else. The kind '" + I.type(a.type).n + "' asks other questions and gives other rules. Better choose 'Finder or catalog'.", "kind"); }
+    if (n && v("feed") === "open" && n.way !== "open") c(`${n.why} So 'Directly from an open service' will probably not work. Choose the list that is updated once a day, or a small server.`, "core");
+    if (n && v("offline") === "yes") c("The data comes from outside, so the app can't work completely offline. Choose 'Partly': it shows the last list.", "look");
     if (v("offline") === "yes" && I.isServer(a) && a.type !== "website") c("The app should work completely offline, but it also needs a server. Choose 'Partly' offline, or keep the data on the phone.", "look");
     if (v("remind") === "push" && !I.isServer(a)) c("Push messages need a small server, but the data stays on the phone. Use calendar entries, or plan a server.", "type");
     if (v("offline") === "yes" && a.type === "assistant") c("An AI assistant needs internet for its answers. Choose 'Partly' offline.", "look");
@@ -306,6 +323,13 @@
     if (v("crew") === "team" && v("store") === "phone") c("A team works with it, but the data is only on one phone. Choose an account on all devices.", "look");
     if (v("sharing") === "live" && v("store") === "phone") c("Entries are shared live, but the data is only on one phone. Choose an account on all devices.", "look");
     return o;
+  };
+
+  /* not a mistake, but good to know before building */
+  W.hints = a => {
+    const n = I.need(a); if (!n) return [];
+    const w = I.val(a, "feed");
+    return [{ g: "core", m: `This idea needs data from ${n.from}. ${n.why} ` + ({ daily: "Your prompt plans a small script that updates a list once a day.", server: "Your prompt plans a small server. It needs an account at a hosting service and can cost money.", open: "Your prompt plans a direct connection to an open service.", hand: "In your prompt you keep the list yourself." }[w] || "") + (w === "hand" ? "" : " The AI must first prove that it gets real data.") }];
   };
 
   W.build = (a, S) => {

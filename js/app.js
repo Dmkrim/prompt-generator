@@ -3,8 +3,8 @@
    ========================================================= */
 (function () {
   "use strict";
-  const VERSION = "2.0.0", BUILD = "2026-12-28", I = window.Interview;
-  const CHANGELOG = ["V2.0: the questions now depend on what you create. 13 kinds, from game to website, each with its own questions", "New data bank with know-how for 39 topics, 12 kinds of games and 8 learning subjects, with checked examples", "Links, brand, product strip, store and hosting are added only after you say Yes", "Let an AI finish the prompt: a request with your answers and strict quality rules"];
+  const VERSION = "2.1.0", BUILD = "2026-12-29", I = window.Interview;
+  const CHANGELOG = ["V2.1: your own AI buttons, for example for an AI on your computer", "Choose how the prompt is written: with headings, simple text or with labels", "Ideas that find or scout something are recognized, with their own know-how", "If an idea needs data from another website, the app says so and asks how the data should get in", "V2.0: the questions now depend on what you create. 13 kinds, from game to website, each with its own questions", "New data bank with know-how for 39 topics, 12 kinds of games and 8 learning subjects, with checked examples", "Links, brand, product strip, store and hosting are added only after you say Yes", "Let an AI finish the prompt: a request with your answers and strict quality rules"];
   const PLAY = { productpath: "https://play.google.com/store/apps/details?id=com.hiprogress.productpath", warfare: "https://play.google.com/store/apps/details?id=com.hiprogress.promotionwarfare" };
   const $ = s => document.querySelector(s);
   const esc = Engine.esc;
@@ -23,7 +23,7 @@
 
   /* ---------------- state ---------------- */
   const DEF = {
-    theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", sentences: 22, model: "universal", format: "auto",
+    theme: "system", accent: "sage", size: "m", reduce: false, contrast: false, card: "soft", sentences: 22, format: "markdown", ais: [],
     onlineGrammar: true, autoApply: false, autoCopy: false, haptics: true, historyLimit: 50, savedView: "list", preserve: "", prof: {}, geminiKey: "", geminiModel: "gemini-2.5-flash"
   };
   const merge = (d, s) => { const o = JSON.parse(JSON.stringify(d)); Object.keys(s || {}).forEach(k => { if (s[k] && typeof s[k] === "object" && !Array.isArray(s[k]) && o[k] && typeof o[k] === "object") o[k] = Object.assign(o[k], s[k]); else o[k] = s[k]; }); return o; };
@@ -32,7 +32,9 @@
     const p = S.pub, o = { brand: p.brand, url: p.products, email: p.email, pkg: p.pkg, host: p.repoBase, apps: p.apps }; S.prof = {}; Object.keys(o).forEach(k => { if (o[k]) S.prof[k] = o[k]; });
   }
   ["pub", "sections", "slots", "customTpl", "budget", "style", "tone", "framework", "roleLine", "selfCheck", "pwa", "snippets", "focusLock", "progress"].forEach(k => delete S[k]);
-  if (!Writer.formats.some(f => f[0] === S.format)) S.format = "auto";
+  if (!Writer.formats.some(f => f[0] === S.format)) S.format = "markdown";
+  if (!Array.isArray(S.ais)) S.ais = [];
+  delete S.model;
   const pickD = d => ({ type: d.type, topic: d.topic, genre: d.genre, lesson: d.lesson });
   let D = LS.get("pg.draft", null) || {};
   if (!D.a || D.a.v !== 2) D = { a: D.a && D.a.idea ? I.migrate(D.a) : I.blank(), page: "idea", hid: D.hid || null, seen: {}, fixed: !!(D.a && D.a.idea) };
@@ -296,10 +298,11 @@
         <p class="small muted">No idea yet? Start with one of these:</p>
         <div class="chips">${I.types.slice(0, 13).map(t => `<button class="chip" data-act="exIdea" data-id="${t.id}">${ic(t.ic, "sm")} ${esc(t.n)}</button>`).join("")}</div>`;
     } else if (pg.id === "type") {
-      const t = I.type(a.type), b = I.topic(a.topic), alt = BANK2.topics.filter(x => x.t === a.type);
+      const t = I.type(a.type), b = I.topic(a.topic), alt = BANK2.topics.filter(x => x.t === a.type), dt = I.detect(a.idea, a.name), better = dt.type === "directory" && a.type !== "directory" && I.need(a) ? "directory" : "";
       const facts = b ? `It knows ${b.f.length} main steps, ${b.r.length} rules, ${b.s.length} screens and a check example for this kind of project.` : a.type === "game" ? "The next pages ask about rounds, rules, controls and levels." : "The next questions fit this kind. Because the subject is special, your own answers matter most.";
       body = `<h2 class="q">What kind is it?</h2><p class="hint">All further questions depend on this choice.</p>
         ${t ? `<section class="card found">${ic(t.ic, "ti3d")}<div><b>${esc(t.n)}${b && b.n ? " · " + esc(b.n) : a.type === "game" ? " · " + esc(I.G(a).n) : ""}</b><p class="small muted">${esc(facts)}</p></div></section>` : ""}
+        ${better ? `<section class="card conflict"><p>${ic("bulb")} Your idea sounds more like <b>${esc(I.type(better).n)}</b>: it looks for things that exist somewhere else.</p><button class="btn small" data-act="setType" data-id="${better}">Use this kind</button></section>` : ""}
         ${alt.length && !["booking", "community", "assistant", "website"].includes(a.type) ? `<label class="lbl" for="i-topic">Closest know-how in the data bank</label><select id="i-topic" data-own="topic"><option value="">None of these, my idea is different</option>${alt.map(x => `<option value="${x.id}" ${x.id === a.topic ? "selected" : ""}>${esc(ucf(x.n))}</option>`).join("")}</select>` : ""}
         <p class="lbl">Change the kind</p><div class="types">${I.types.map(x => `<button class="type ${x.id === a.type ? "on" : ""}" aria-pressed="${x.id === a.type}" data-act="setType" data-id="${x.id}">${ic(x.ic, "ti3d")}<b>${esc(x.n)}</b><small>${esc(x.d)}</small></button>`).join("")}</div>`;
     } else {
@@ -334,7 +337,8 @@
     return `<h2 class="q">Check your prompt</h2>
       <section class="card"><div class="score">${ring(c.score)}<div><b>How exact is it?</b><p class="small muted">${c.score >= 90 ? "Very exact. The AI has little to guess." : c.score >= 70 ? "Good. Your own words in the points below make it better." : "The AI must still guess a lot. Fill in the open points."}</p></div></div>
         ${weak.length ? `<div class="checks">${weak.slice(0, 6).map(r => `<button data-act="goQ" data-q="${r.id}"><span class="dot s${r.st}"></span><span class="grow">${esc(r.l)}</span><small>${st[r.st]}</small></button>`).join("")}</div>` : ""}</section>
-      ${con.map(x => `<section class="card conflict"><p>${ic("warning")} ${esc(x.m)}</p><button class="btn small" data-act="goPage" data-p="${x.g === "idea" ? "idea" : "q-" + x.g}">Change it</button></section>`).join("")}
+      ${con.map(x => `<section class="card conflict"><p>${ic("warning")} ${esc(x.m)}</p><button class="btn small" data-act="goPage" data-p="${x.g === "idea" ? "idea" : x.g === "kind" ? "type" : "q-" + x.g}">Change it</button></section>`).join("")}
+      ${Writer.hints(a).map(x => `<section class="card"><p>${ic("bulb")} ${esc(x.m)}</p><button class="btn small" data-act="goPage" data-p="q-${x.g}">Change it</button></section>`).join("")}
       ${sp.open.length ? `<section class="card"><h3>Still open</h3><p class="small muted">${I.val(a, "ask") ? "The AI will ask you about these points." : "The AI will decide these points and tell you."}</p><ul class="tips">${sp.open.map(x => `<li>${esc(ucf(x))}</li>`).join("")}</ul></section>` : ""}
       ${S.geminiKey ? `<section class="card"><h3>${ic("robot")} Questions only for your idea</h3><p class="small muted">Gemini asks 5 questions that no form can know.</p>${(a.qa || []).map((q, k) => `<label class="lbl" for="qa-${k}">${esc(q.q)}</label><textarea id="qa-${k}" class="auto one" rows="1" data-qa="${k}">${esc(q.a || "")}</textarea>`).join("")}<div class="btn-row"><button class="btn small" data-act="aiQs">${(a.qa || []).length ? "Ask 5 others" : "Ask me 5 questions"}</button></div></section>` : ""}
       <section class="card"><h3>Spelling</h3>${!REV ? `<p class="muted"><span class="spin">◌</span> Checking…</p>` : items.length ? "" : `<p class="muted">No mistakes found in your own texts.</p>`}
@@ -374,6 +378,15 @@
   const TAB_NOTE = { short: "The same content in fewer sentences. Good for small tools and for models with little memory.", idea: "Send this first if you want an honest opinion before you build.", ai: "Written by Gemini from your answers. Read it before you use it.", sum: "Tap a line to change it." };
   const answerRows = () => [["idea", "Idea", D.a.idea], ["name", "Name", D.a.name], ["type", "Kind", (I.type(D.a.type) || {}).n], ...I.asked(D.a).map(q => { const v = I.val(D.a, q.id); return [q.id, I.text(q, "q", D.a), q.kind === "yes" ? (v ? "Yes" : "No") : q.kind === "one" ? I.label(D.a, q.id, v) : q.kind === "many" ? v.map(x => I.label(D.a, q.id, x)).join(", ") : v, I.mine(D.a, q.id)]; })];
   const answersTable = act => `<table class="sum-table">${answerRows().map(([id, l, v, m]) => `<tr data-act="${act}" data-q="${id}"><td>${esc(l)}</td><td class="${filled(v) ? "" : "muted"}">${filled(v) ? esc(v).replace(/\n/g, "<br>") : "Open"}</td></tr>`).join("")}</table>`;
+  const LAYOUTS = [["markdown", "Headings"], ["plain", "Simple text"], ["xml", "Labels"]];
+  const LAY_NOTE = { markdown: "Good for every AI. The signs # and ** mark headings.", plain: "Easy to read, without special signs.", xml: "Each part stands between labels such as <goal>. This is not HTML. Claude and many other AIs read it well.".replace("<goal>", "&lt;goal&gt;"), json: "For programs." };
+  const layoutNow = () => { const t = (RES && RES.text || "").trim(); return t[0] === "<" ? "xml" : t[0] === "{" ? "json" : /^#{1,3} /m.test(t) ? "markdown" : "plain"; };
+  const AIS = [["claude", "Claude", "https://claude.ai/new"], ["chatgpt", "ChatGPT", "https://chatgpt.com/"], ["gemini", "Gemini", "https://gemini.google.com/app"]];
+  const allAIs = () => [...AIS, ...S.ais.map((x, k) => ["my" + k, x.n, x.u])];
+  const aiRow = req => `<div class="ai-row">${allAIs().map(([k, l]) => `<button class="btn" data-act="openAI" data-ai="${k}" ${req ? 'data-req="1"' : ""}>${esc(l)}</button>`).join("")}${!req && S.ais.length < 6 ? `<button class="btn ghost" data-act="aiEdit">+ Add AI</button>` : ""}</div>`;
+  /* name.example → https, an address in the home network → http. Only web addresses are accepted */
+  const isLocal = h => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(h) || /\.local$/.test(h) || (!h.includes(".") && !!h);
+  function webUrl(s) { s = String(s || "").trim(); if (!s) return ""; if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = (isLocal(s.split(/[/:]/)[0]) ? "http://" : "https://") + s; try { const u = new URL(s); return /^https?:$/.test(u.protocol) && !/\s/.test(s) ? u.href : ""; } catch (e) { return ""; } }
   VIEWS.result = p => {
     if (!RES) RES = build();
     const txt = resTab === "sum" ? "" : curText(), sh = resTab === "short" ? Writer.short(Writer.write(D.a, S), S.sentences) : null, words = txt.split(/\s+/).filter(Boolean).length;
@@ -381,12 +394,13 @@
       <div class="tabs scroll" role="tablist">${TABS().map(([k, l]) => `<button class="tab ${resTab === k ? "on" : ""}" role="tab" aria-selected="${resTab === k}" data-act="tab" data-t="${k}">${l}</button>`).join("")}</div>
       ${TAB_NOTE[resTab] ? `<p class="small muted">${TAB_NOTE[resTab]}</p>` : ""}
       ${sh ? `<section class="card"><label class="lbl" for="q-len" style="margin-top:0"><span id="q-len-v" class="num">${sh.count}</span> sentences</label><input id="q-len" type="range" min="5" max="${sh.max}" value="${sh.count}"></section>` : ""}
+      ${resTab === "prompt" ? `<div class="layout"><span class="small muted" id="lay-l">Written as</span><div class="seg" role="group" aria-labelledby="lay-l">${LAYOUTS.map(([k, l]) => `<button class="${layoutNow() === k ? "on" : ""}" aria-pressed="${layoutNow() === k}" data-act="setLayout" data-v="${k}">${l}</button>`).join("")}</div><p class="small muted">${LAY_NOTE[layoutNow()] || ""}</p></div>` : ""}
       ${resTab === "sum" ? `<section class="card">${answersTable("goQ")}</section>` : `<div class="btn-row"><button class="btn primary copy-btn" data-act="copyPrompt">${ic("clipboard")} Copy</button><button class="btn" data-act="share">${ic("outbox")} Share</button><button class="btn" data-act="exportSheet">${ic("inbox")} Save</button><button class="btn" data-act="shareLink">${ic("link")} Link</button></div>
       <div id="pbox" class="prompt-box" tabindex="0" aria-label="Prompt text"></div><div class="stats"><span class="stat">${words.toLocaleString("en-US")} words</span>${resTab === "prompt" && RES.chapters ? `<span class="stat">${RES.chapters} chapters</span>` : ""}<button class="stat linkish" data-act="tokens">about ${Math.ceil(txt.length / 4).toLocaleString("en-US")} tokens</button></div>
       <h3>Use it now</h3><p class="small muted">Copies the text and opens the AI. Paste it there.</p>
-      <div class="ai-row">${[["claude", "Claude"], ["chatgpt", "ChatGPT"], ["gemini", "Gemini"]].map(([k, l]) => `<button class="btn" data-act="openAI" data-ai="${k}">${l}</button>`).join("")}</div>`}
+      ${aiRow(false)}`}
       ${resTab === "prompt" || resTab === "ai" ? `<section class="card best-q"><h3>${ic("magic")} Best quality: let an AI finish it</h3><p class="small">A form knows your answers, but it can't think about your idea. This request gives an AI your answers, this draft and strict quality rules. It asks you up to 5 questions and then writes the final prompt.</p>
-        <div class="ai-row">${[["claude", "Claude"], ["chatgpt", "ChatGPT"], ["gemini", "Gemini"]].map(([k, l]) => `<button class="btn" data-act="openAI" data-ai="${k}" data-req="1">${l}</button>`).join("")}</div>
+        ${aiRow(true)}
         <div class="btn-row tight"><button class="btn small ghost" data-act="copyReq">Copy the request</button>${S.geminiKey ? `<button class="btn small primary" data-act="gemWrite">${ic("robot", "sm")} Write it here with Gemini</button>` : ""}</div></section>` : ""}
       <div class="btn-row"><button class="btn" data-act="goPage" data-p="q-core">${ic("pencil")} Change answers</button>${D.a.type === "website" ? "" : `<button class="btn" data-act="openTools">${ic("hammer")} Build tools</button>`}${S.geminiKey && resTab !== "sum" ? `<button class="btn" data-act="aiPolish">${ic("robot")} Review with Gemini</button>` : ""}<button class="btn" data-act="newPrompt">${ic("sparkles")} New prompt</button></div>`;
   };
@@ -551,10 +565,12 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
   const row = (label, control) => `<div class="switch"><span>${esc(label)}</span>${control}</div>`;
   VIEWS.settings = () => {
     return `<div class="card"><h3>Prompt</h3>
-        ${row("I mostly use", sel("model", KB.models.map(m => [m.id, m.label]), S.model))}
-        ${row("Format", sel("format", Writer.formats, S.format))}
+        ${row("Written as", sel("format", Writer.formats, S.format))}
         ${sw("autoCopy", "Copy a new prompt at once", S.autoCopy)}
       </div>
+      <div class="card"><h3>My AI buttons</h3><p class="small muted">They appear next to Claude, ChatGPT and Gemini when a prompt is ready.</p>
+        ${S.ais.map((x, k) => `<div class="ai-line"><button class="grow linkish2" data-act="aiEdit" data-k="${k}"><b>${esc(x.n)}</b><small>${esc(x.u)}</small></button><button class="btn small" data-act="aiDel" data-k="${k}" aria-label="Delete ${attr(x.n)}">Delete</button></div>`).join("")}
+        ${S.ais.length < 6 ? `<button class="btn small" data-act="aiEdit">Add an AI</button>` : ""}</div>
       <div class="card"><h3>My details</h3><p class="small muted">Optional. They are offered when you answer Yes to a question such as "Add your name, logo or website link?". They are never added to a prompt by themselves.</p>
         ${[["brand", "Name or company"], ["url", "Website"], ["email", "Contact email"], ["host", "Web address where your apps are"], ["pkg", "Start of your package names, for example com.yourname"]].map(([k, l]) => `<label class="lbl" for="p-${k}">${esc(l)}</label><input id="p-${k}" type="text" data-set="prof.${k}" value="${attr((S.prof || {})[k] || "")}" autocapitalize="none">`).join("")}
         <label class="lbl" for="p-apps">My published apps, one per line: Name | link</label><textarea id="p-apps" data-set="prof.apps" style="min-height:90px">${esc((S.prof || {}).apps || "")}</textarea></div>
@@ -647,8 +663,17 @@ Reply with ONLY this JSON and nothing else: {"results":[{"name":"...","apps":[{"
       if (k === "txt") download(base + "-prompt.txt", text); if (k === "md") download(base + "-prompt.md", text, "text/markdown");
       if (k === "json") download(base + "-prompt.json", JSON.stringify({ app: "PWA App Idea to Prompt Builder", version: VERSION, created: new Date().toISOString(), answers: D.a, prompt: text }, null, 2), "application/json");
       closeSheet(); toast("Saved to Downloads"); },
-    openAI: async el => { const ai = el.dataset.ai, txt = el.dataset.req ? Writer.request(D.a, S) : curText(), url = { gemini: "https://gemini.google.com/app", chatgpt: "https://chatgpt.com/", claude: "https://claude.ai/new" }[ai];
+    openAI: async el => { const ai = el.dataset.ai, txt = el.dataset.req ? Writer.request(D.a, S) : curText(), url = (allAIs().find(x => x[0] === ai) || [])[2]; if (!url) return;
       const ok = await copy(txt); window.open(url, "_blank", "noopener"); toast(ok ? "Copied. Paste it into the chat" : "Copying did not work. Use the Copy button"); vib(); },
+    setLayout: el => { const old = RES && !RES.sp; S.format = el.dataset.v; saveS(); RES = build(); resTab = "prompt"; vib(); if (old) toast("Written again from your answers. The saved prompt is unchanged"); rerender(true); },
+    aiEdit: el => { const k = el.dataset.k, x = k != null ? S.ais[+k] : { n: "", u: "" };
+      openSheet(k != null ? "Change the AI" : "Add an AI", `<label class="lbl" for="ai-n" style="margin-top:0">Name</label><input id="ai-n" type="text" maxlength="24" value="${attr(x.n)}" placeholder="for example: Navon, Copilot, DeepSeek">
+        <label class="lbl" for="ai-u">Address in the browser</label><input id="ai-u" type="text" inputmode="url" autocapitalize="none" spellcheck="false" value="${attr(x.u)}" placeholder="copy it from the address line">
+        <p class="small muted" id="ai-h">Open the AI in your browser, copy its address and paste it here. An AI on your own computer works too. An address with localhost works only on that computer.</p>
+        <button class="btn primary" data-act="aiSave" ${k != null ? `data-k="${k}"` : ""}>Save</button>`); },
+    aiSave: el => { const n = $("#ai-n").value.trim(), u = webUrl($("#ai-u").value), h = $("#ai-h"), k = el.dataset.k; if (!n || !u) { h.classList.add("bad"); h.textContent = !n ? "Please enter a name." : "This is not a web address. It looks like https://name.com or localhost:8000."; (n ? $("#ai-u") : $("#ai-n")).focus(); return; }
+      if (k != null) S.ais[+k] = { n, u }; else S.ais.push({ n, u }); saveS(); closeSheet(); setTimeout(() => { rerender(true); toast(n + " is ready"); }, 320); },
+    aiDel: el => { const x = S.ais[+el.dataset.k]; if (!x || !confirm("Delete the button " + x.n + "?")) return; S.ais.splice(+el.dataset.k, 1); saveS(); rerender(true); },
     gemWrite: async el => { const a = D.a; el.disabled = true; el.innerHTML = `<span class="spin">◌</span> Gemini is writing, about a minute…`;
       try { const t = await gemini(Writer.request(a, S, true)); if (!t) throw new Error("Gemini sent no text. Please try again."); if (D.a !== a) return; D.gem = t.replace(/^```\w*\n|\n```$/g, ""); resTab = "ai"; saveToHistory(); stack[stack.length - 1].params.instant = true; rerender(false); }
       catch (e) { toast(e.message); el.disabled = false; el.textContent = "Try again"; } },

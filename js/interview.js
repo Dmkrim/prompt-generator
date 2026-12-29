@@ -22,9 +22,9 @@
       g: { f: ["Open: see what matters today", "Add an entry with a date", "Finish or move it", "Look ahead at the week"], m: ["Entry: title, date, status, repeat, note"], r: ["Order: late, then today, then later", "An unfinished entry is never deleted without asking", "A repeating entry creates the next one when it is finished"], s: [["Today", "what is due", "Finish an entry"], ["Week", "next 7 days", "Move an entry"], ["Add", "title and date", "Save"], ["Done", "finished entries", "Restore"], ["Settings", "week start, reminder, backup", "Save"]], w: ["a first screen that shows only what can really be done today"], e: ["Entries without a date", "Everything done", "A date in the past"], o: ["accounts", "teams"] } },
     { id: "notes", n: "Notes or journal", ic: "memo", d: "Write, collect and find again", ex: "A journal with one gentle question per day",
       g: { f: ["Open: ready to write", "Write or add a photo", "It is saved without a button", "Find it later by any word"], m: ["Entry: text, photos, tags, created, changed"], r: ["Save automatically while typing", "Deleted entries stay in the bin for 30 days", "The export can be read without the app"], s: [["Entries", "newest first", "New entry"], ["Entry", "text and photos", "Write"], ["Search", "words and tags", "Search"], ["Bin", "deleted entries", "Restore"], ["Settings", "lock, theme, backup", "Export"]], w: ["writing that starts at once, without choosing anything first"], e: ["App closed while writing", "Very long entries", "Storage is full"], o: ["accounts", "editing together"] } },
-    { id: "business", n: "Business tool", ic: "briefcase", d: "Prices, invoices, stock, clients", ex: "A price calculator for handmade products with shop fees",
+    { id: "business", n: "Business tool", ic: "briefcase", d: "Your own prices, invoices, stock, clients", ex: "A price calculator for handmade products with shop fees",
       g: { f: ["Open: open work and important numbers", "Create a new record with few fields", "The app calculates and checks", "Send or export the result"], m: ["Record: number, date, client, amount, status, note"], r: ["Store money in cents", "Numbers are never used twice", "Every total can be opened to see how it was calculated"], s: [["Overview", "open records and sums", "New record"], ["Record", "fields and live total", "Save"], ["List", "search and filter by status", "Open"], ["Report", "sums per month", "Export as CSV"], ["Settings", "business data, currency, backup", "Save"]], w: ["a new record made from the last one in two taps"], e: ["Half-finished records", "Rounding differences", "A record that was already sent is changed"], o: ["accounts and teams", "bookkeeping", "online payment"] } },
-    { id: "directory", n: "Catalog or guide", ic: "dividers", d: "Browse, filter, find", ex: "A catalog of my products with filters by use and size",
+    { id: "directory", n: "Finder or catalog", ic: "dividers", d: "Find, compare and browse: apps, places, products", ex: "A catalog of my products with filters by use and size",
       g: { f: ["Choose a category or search", "Narrow the list with filters", "Open one entry with all details", "Act: save, share, call or open a link"], m: ["Entry: name, category, photo, details, link, last checked", "Favorite: entry id"], r: ["All entries come from one data file that can be changed without changing the app", "Search accepts small typing mistakes", "Filters show the number of results"], s: [["Home", "categories as pictures", "Choose"], ["Results", "list with filters", "Open an entry"], ["Entry", "photos and details", "Main action"], ["Favorites", "saved entries", "Share"], ["About", "source and date of the data", "Contact"]], w: ["search by what the user needs, not only by name"], e: ["No result: show the closest entries", "A picture does not load", "An entry is out of date"], o: ["accounts", "reviews by users"] } },
     { id: "booking", n: "Booking", ic: "bell", d: "Appointments, reservations, orders", ex: "Appointment booking for a small hair salon", g: {} },
     { id: "community", n: "Community", ic: "speak", d: "People share and talk with each other", ex: "A club app with news, events and questions", g: {} },
@@ -39,12 +39,15 @@
   I.lesson = id => BANK2.lessons.find(t => t.id === id);
 
   /* ---------- detection ---------- */
+  /* "scout the store", "finds free useful apps": looking for things that exist outside, not "find my tools" */
+  const FINDER = /\b(?:scouts?|scouting|(?:app|deal|job|tool|event|gift|grant|supplier) finder|(?:finds?|finding|search(?:es)? for|looks? for|discovers?|collects?|compares?|recommends?|shows? me)\s+(?:(?!my\b|our\b|his\b|her\b|their\b|the\b)[\w-]+[\s,]+){0,4}(?:apps?|applications?|programs?|software|tools?|websites?|offers?|deals?|discounts?|jobs?|events?|services?|suppliers?|grants?|courses?|podcasts?|prices))\b/i;
   const TYPE_RE = [
     ["game", /\b(games?|tycoon|tower defen[cs]e|endless runner|platformer|bingo|tetris|snake|match[- ]?(?:3|three)|crossword|sudoku|solitaire|arcade)\b/i],
     ["website", /\b(website|web ?site|landing page|homepage|portfolio)\b/i],
     ["assistant", /\b(an? assistant (?:that|which|to|for)|ai (?:assistant|chat\w*|helper|coach|writer|tutor)|chat ?bots?|gpt)\b/i],
     ["booking", /\b(book(?:ing|ings)|appointments?|reservations?|time slots?)\b/i],
     ["community", /\b(community|neighbou?rs? (?:lend|share|help)|social (?:app|network)|forum|club app|members)\b/i],
+    ["directory", FINDER],
     ["learning", /\b(learn\w*|quiz\w*|flash ?cards?|teach\w*|lessons?|vocabular\w*|exam|practice)\b/i],
     ["business", /\b(invoic\w*|inventory|crm|pric(?:e|ing) calculator|clients?|orders?|quotes?)\b/i],
     ["wellbeing", /\b(breath\w*|meditat\w*|relax\w*|focus|pomodoro|timer)\b/i],
@@ -54,13 +57,15 @@
     ["utility", /\b(calculat\w*|convert\w*|generat\w*|tool|split\w*|scan\w*|picker|maker)\b/i],
     ["directory", /\b(catalog\w*|collections?|guide|directory|shows?|browse|gallery|list of|find)\b/i]
   ];
+  const tidy = t => t.replace(/\b(?:boy|girl) scouts?(?: \w+)?/gi, " ").replace(/\b(?:publish|releas|upload|put|sell)\w*[^.,;]{0,30}?(?:google play|play store|app ?store|etsy|amazon)(?: store)?/gi, " ");
   const typeOf = t => { for (const [id, re] of TYPE_RE) if (re.test(t)) return id; return ""; };
   /* "for dog walkers to plan walks": the audience must not decide the topic */
   const noAudience = t => t.replace(/\bfor (?:my |our |the |a |an )?[a-z' -]{3,40}?(?=\s(?:to|that|who|with|which)\b|[,.;]|$)/gi, " ");
   I.rankTopics = text => { const t = E.stripNeg(text); return BANK2.topics.map(b => { const m = t.match(new RegExp(b.k.source, "gi")) || []; return { b, n: new Set(m.map(x => x.toLowerCase())).size, at: t.search(b.k) }; }).filter(x => x.n).sort((a, b) => b.n - a.n || a.at - b.at).map(x => x.b); };
   I.detect = (idea, name) => {
-    const full = E.stripNeg([idea, name].filter(Boolean).join(". ")), core = noAudience(full);
+    const full = tidy(E.stripNeg([idea, name].filter(Boolean).join(". "))), core = noAudience(full);
     let type = typeOf(core), topic = null;
+    if (!["game", "website", "assistant", "booking", "community"].includes(type) && FINDER.test(full)) return { type: "directory", topic: "scout", genre: "", lesson: "", sure: true };
     if (type === "game") {
       const g = BANK2.genres.find(x => x.k.test(core)) || I.genre("other");
       return { type, topic: "", genre: g.id, lesson: (BANK2.lessons.find(l => l.k.test(full)) || {}).id || "", sure: true };
@@ -81,7 +86,7 @@
     if (t.id === "assistant") return I.topic("assistant"); if (t.id === "website") return I.topic("bizsite");
     return Object.assign({ u: [], p: [], d: "", x: "", general: true }, t.g);
   };
-  const audience = a => { try { return E.parseIdea(a.idea || "", "utility", KB.archetypes[0]).aud || ""; } catch (e) { return ""; } };
+  const audience = a => { try { const x = E.parseIdea(a.idea || "", "utility", KB.archetypes[0]).aud || ""; if (/^(?:the |my |a |an )?(?:business|businesses|work|home|office|school|free|android|phones?|smartphones?|everyone|everybody|all|daily use)$/i.test(x.trim())) return ""; return x; } catch (e) { return ""; } };
   I.val = (a, id) => { if (Object.prototype.hasOwnProperty.call(a.ans, id)) return a.ans[id]; const q = I.all(a).find(x => x.id === id); return q ? I.def(a, q) : undefined; };
   I.def = (a, q) => { const d = typeof q.def === "function" ? q.def(a) : q.def; return d === undefined ? (q.kind === "many" ? [] : "") : d; };
   I.mine = (a, id) => Object.prototype.hasOwnProperty.call(a.ans, id);
@@ -92,11 +97,35 @@
   /* ---------- the questions ---------- */
   const know = I.know;
   const REMIND = [["none", "No reminders"], ["cal", "Entry in the phone's calendar", "Works without a server"], ["push", "Push messages", "Reliable, but needs a small server"]];
-  const isServer = a => ["booking", "community"].includes(a.type) || v(a, "store") === "cloud";
+  /* ideas that need data from outside: which source, and what is known about it. way = the safest default */
+  const PLAY = "Google Play has no open search service for everyone. Its official interfaces are for your own apps or for registered app stores.";
+  const FEEDS = [
+    [/\b(google play|play store|app ?store)\b/i, /\b(scout\w*|find\w*|search\w*|discover\w*|collect\w*|list\w*|compar\w*|show\w*|scan\w*|monitor\w*|check\w*)\b/i, "the app store", PLAY, "daily"],
+    [/\b(etsy|amazon|ebay|aliexpress|temu|online shops?|marketplaces?)\b/i, /\b(scout\w*|find\w*|search\w*|collect\w*|compar\w*|scan\w*|monitor\w*|trend\w*|best ?sell\w*)\b/i, "the online shop", "Large shops allow access only with a key and with limits, and they forbid copying their pages.", "daily"],
+    [/\b(facebook|instagram|tiktok|pinterest|youtube|linkedin|reddit|twitter)\b/i, /\b(scout\w*|find\w*|search\w*|collect\w*|scan\w*|monitor\w*|track\w*|trend\w*|analy[sz]e\w*)\b/i, "the social network", "Social networks give data only with a key, and often only for your own account.", "server"],
+    [/\b(weather|rain|wind) ?(?:forecast|report|today|now|warning\w*)?\b/i, /\b(weather forecast|forecast|weather (?:app|today|now|report|warning)|shows? the weather|depending on the weather)\b/i, "a weather service", "There are open weather services that a web app can ask directly.", "open"],
+    [/\b(exchange rates?|currency|currencies)\b/i, /\b(rates?|convert\w*|current|live)\b/i, "a service for exchange rates", "There are open services for exchange rates that a web app can ask directly.", "open"],
+    [/\b(stock (?:prices?|market)|share prices?|crypto\w*|bitcoin)\b/i, /./, "a service for market prices", "Live market prices usually need a key, and free services have limits.", "server"],
+    [/\b(?:(?:bus|train|tram|flight|ferry) (?:times?|timetables?|schedules?|departures?|delays?|connections?|status)|live (?:bus|train|tram|flight|traffic)\w*|traffic (?:jams?|news|reports?))\b/i, /./, "the transport company", "Timetables are often open, but live times usually need a key.", "server"],
+    [/\b(news|headlines|articles)\b/i, /\b(latest|collect\w*|find\w*|scout\w*|summari[sz]e\w*|headlines|news app)\b/i, "news websites", "Many news websites offer a free feed (RSS), but a web app usually can't read it directly.", "daily"],
+    [/\b(scouts?|scouting|scrap(?:e|es|ing)|crawl\w*|(?:from|on|in|search(?:es)?) (?:the )?(?:web|internet)|other websites)\b/i, /./, "other websites", "A web app in the browser can't read other websites by itself. The browser blocks it.", "daily"]
+  ];
+  I.sense = a => {
+    if (!a.type || a.type === "game" || a.type === "website") return null;
+    const t = tidy(E.stripNeg([a.idea, a.name, a.ans.key, a.ans.flow].filter(Boolean).join(". "))).replace(/\bfor (?:etsy|amazon|ebay|online|instagram|youtube)[\w -]*?(?:sellers?|shops?|owners?|creators?)\b/gi, " "), f = FEEDS.find(x => x[0].test(t) && x[1].test(t));
+    if (f) return { from: f[2], why: f[3], way: f[4] };
+    return a.type === "directory" && a.ans.source === "web" ? { from: "other websites", why: FEEDS[FEEDS.length - 1][3], way: "daily" } : null;
+  };
+  I.need = a => a.ans.feed === "none" ? null : I.sense(a);
+  const feed = a => I.need(a) ? v(a, "feed") : "";
+  const isServer = a => ["booking", "community"].includes(a.type) || v(a, "store") === "cloud" || feed(a) === "server";
   I.isServer = isServer;
   const scr = a => (know(a).s || []).map(x => x.join(" | "));
 
   const Q = {
+    feed: { g: "core", kind: "one", q: "How should the data get into the app?", help: a => { const n = I.sense(a); return n ? `Your idea needs data from ${n.from}. ${n.why}` : ""; },
+      opts: [["daily", "A list that is updated once a day", "A small script collects it. The app only reads the finished list. Usually free"], ["server", "Live search with a small server", "Always fresh, but the server needs care and can cost money"], ["open", "Directly from an open service", "Only if the source offers one"], ["hand", "I keep the list myself", "The simplest way: one file that I change"], ["none", "My app needs no data from outside"]], def: a => (I.sense(a) || {}).way || "daily", when: a => !!I.sense(a) },
+    feedFrom: { g: "core", kind: "text", q: "Exactly which source?", help: "Name of the service or website, with the address if you know it.", def: "", ph: "for example: Google Play, category Business, only free apps", when: a => !!I.need(a) },
     /* people */
     users: { g: "people", kind: "text", q: a => a.type === "game" ? "Who will play it?" : a.type === "website" ? "Who should visit the website?" : "Who will use it?", help: "Name one clear group and their situation.", sug: a => uniq([a.type === "website" ? "" : audience(a), ...(a.type === "game" ? GU(a) : know(a).u || [])]), def: a => (a.type === "website" ? "" : audience(a)) || (a.type === "game" ? GU(a) : know(a).u || [])[0] || "", ph: "for example: parents with children from 6 to 12" },
     problem: { g: "people", kind: "text", q: "What goes wrong today without it?", help: "One or two concrete situations.", sug: a => know(a).p, def: a => (know(a).p || [])[0] || "", ph: "for example: they write it on paper and lose the paper" },
@@ -128,7 +157,7 @@
     level: { g: "type", kind: "one", q: "What do the learners know already?", opts: [["zero", "Nothing yet"], ["some", "The basics"], ["mixed", "Very different levels"]], def: "zero" },
     tasks: { g: "type", kind: "many", q: "Which kinds of exercises?", opts: [["cards", "Turn cards"], ["choice", "Choose an answer"], ["type", "Type the answer"], ["order", "Put in order or match"], ["listen", "Listen"], ["read", "Short lessons to read"], ["case", "Decide in a real situation"]], def: a => a.topic === "cards" ? ["cards", "type"] : a.topic === "math" ? ["type"] : ["choice", "read"] },
     amount: { g: "type", kind: "num", q: a => a.type === "learning" ? "How many cards or questions at the start?" : "How many entries at the start?", def: a => a.type === "learning" ? 200 : "" , ph: "for example 200" },
-    source: { g: "type", kind: "one", q: "Where does the content come from?", opts: [["ai", "The AI writes it", "I check it before it goes online"], ["me", "I give a file"], ["user", "The users add it themselves"]], def: a => a.topic === "cards" ? "user" : a.type === "directory" ? "me" : "ai" },
+    source: { g: "type", kind: "one", q: "Where does the content come from?", opts: [["ai", "The AI writes it", "I check it before it goes online"], ["me", "I give a file"], ["user", "The users add it themselves"], ["web", "From other websites or a store"]], when: a => !I.need(a) || a.ans.source === "web", def: a => a.topic === "cards" ? "user" : a.type === "directory" ? "me" : "ai" },
     repeat: { g: "type", kind: "one", q: "How do mistakes come back?", opts: [["space", "After growing pauses", "Best for remembering"], ["round", "Again at the end of the round"], ["none", "Not at all"]], def: "space" },
     lsub: { g: "type", kind: "text", q: "What exactly is learned?", def: "", ph: "for example: the 500 most common Spanish words", when: a => a.type === "learning" && !["math"].includes(a.topic) },
 
@@ -160,9 +189,9 @@
     crew: { g: "type", kind: "one", q: "Who works with it?", opts: [["one", "One person"], ["team", "A team", "Needs accounts and a server"]], def: "one" },
 
     /* catalog */
-    filters: { g: "type", kind: "list", q: "How do people search and filter?", def: "", ph: "Category\nSize\nPrice" },
-    action: { g: "type", kind: "text", q: "What should people do in the end?", def: a => a.topic === "catalog" ? "Open the product in my shop" : "", ph: "for example: call, open a link, save it" },
-    update: { g: "type", kind: "one", q: "How often does the content change?", opts: [["rare", "Rarely"], ["month", "Every month"], ["day", "Every day"]], def: "month" },
+    filters: { g: "type", kind: "list", q: "How do people search and filter?", def: a => a.topic === "scout" ? "Category\nPrice model\nLowest rating" : "", ph: "Category\nSize\nPrice" },
+    action: { g: "type", kind: "text", q: "What should people do in the end?", def: a => a.topic === "catalog" ? "Open the product in my shop" : a.topic === "scout" ? "Open the entry at its source" : "", ph: "for example: call, open a link, save it" },
+    update: { g: "type", kind: "one", q: "How often does the content change?", opts: [["rare", "Rarely"], ["month", "Every month"], ["day", "Every day"]], def: "month", when: a => !I.need(a) || feed(a) === "hand" },
 
     /* booking */
     offer: { g: "type", kind: "list", q: "What can be booked?", help: "One per line, with the length.", def: "", ph: "Haircut, 45 minutes\nColor, 90 minutes" },
@@ -208,7 +237,7 @@
     ownIcon: { g: "look", kind: "yes", q: a => a.type === "website" ? "Do you already have a logo?" : "Do you already have an app icon?", help: "If yes, attach the file when you send the prompt.", def: false },
     lang: { g: "look", kind: "text", q: "Language of the texts", def: "Simple English", ph: "Simple English" },
     platform: { g: "look", kind: "one", q: "Where will it run?", opts: [["android", "Android phone", "Web app that can be installed"], ["both", "Android and iPhone"], ["all", "Phone and computer"]], def: a => a.type === "business" ? "all" : "android", when: a => a.type !== "website" },
-    offline: { g: "look", kind: "one", q: "Must it work without internet?", opts: [["yes", "Yes, completely"], ["part", "Partly"], ["no", "No"]], def: a => a.type === "booking" || a.type === "community" || a.type === "assistant" ? "part" : "yes", when: a => a.type !== "website" },
+    offline: { g: "look", kind: "one", q: "Must it work without internet?", opts: [["yes", "Yes, completely"], ["part", "Partly"], ["no", "No"]], def: a => a.type === "booking" || a.type === "community" || a.type === "assistant" || I.need(a) ? "part" : "yes", when: a => a.type !== "website" },
     store: { g: "look", kind: "one", q: "Where is the data saved?", opts: [["phone", "On the phone, with a backup file"], ["cloud", "In an account, on all devices", "Needs a server and a privacy concept"]], def: a => ["booking", "community"].includes(a.type) || a.ans.crew === "team" || a.ans.sharing === "live" ? "cloud" : "phone", when: a => a.type !== "website" },
     backend: { g: "look", kind: "one", q: "Which server service?", opts: [["you", "The AI suggests one and explains the costs"], ["firebase", "Firebase"], ["supabase", "Supabase"], ["own", "My own server"]], def: "you", when: a => a.type !== "website" && isServer(a) },
     age: { g: "look", kind: "one", q: "Age of the users", opts: [["13", "13 and older"], ["18", "Adults only"], ["all", "All ages"], ["kids", "Children under 13", "Strict privacy rules"]], def: a => a.topic === "math" ? "kids" : "13" },
@@ -244,7 +273,7 @@
   function L(a) { return I.lesson(a.ans.lesson || a.lesson); }
   I.G = G; I.teach = teach; I.L = L;
 
-  const PEOPLE = ["users", "problem", "done", "diff"], GPEOPLE = ["users", "diff"], CORE = ["flow", "rules", "example", "data"];
+  const PEOPLE = ["users", "problem", "done", "diff"], GPEOPLE = ["users", "diff"], CORE = ["flow", "feed", "feedFrom", "rules", "example", "data"];
   const LOOK = ["style", "colors", "theme", "graphics", "icons", "motion", "ownIcon", "lang", "age", "platform", "offline", "store", "backend"];
   const EXTRA = ["brand", "brandName", "brandUrl", "brandWhere", "strip", "stripUrl", "apps", "appList", "earn", "play", "pkg", "mail", "host", "hostAt"];
   const END = ["screens", "key", "keyHow", "out"], FIN = ["build", "ask", "know2", "more"];
